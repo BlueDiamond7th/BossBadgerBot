@@ -26,11 +26,11 @@ case "$task_action" in
       exit 1
     fi
     ;;
-  start) exec "$task_node" --env-file-if-exists=.env src/bot.js ;;
-  register) exec "$task_node" --env-file-if-exists=.env scripts/register.js ;;
-  invite) exec "$task_node" --env-file-if-exists=.env scripts/register.js --invite-only ;;
-  check) exec "$task_node" --env-file-if-exists=.env scripts/check.js ;;
-  test) exec "$task_node" --test tests/*.test.js ;;
-  backup) exec "$task_node" --env-file-if-exists=.env scripts/backup.js ;;
+  start) exec "$task_node" --env-file-if-exists=.env src/bot.ts ;;
+  register) exec "$task_node" --env-file-if-exists=.env scripts/register.ts ;;
+  invite) exec "$task_node" --env-file-if-exists=.env scripts/register.ts --invite-only ;;
+  check) exec "$task_node" --env-file-if-exists=.env scripts/check.ts ;;
+  test) exec "$task_node" --test tests/*.test.ts ;;
+  backup) exec "$task_node" --env-file-if-exists=.env scripts/backup.ts ;;
   *) echo "사용법: ./run.command [install|check|test|invite|register|start|backup]"; exit 1 ;;
 esac
