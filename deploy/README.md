@@ -72,7 +72,7 @@ docker compose -p maple-bot logs --tail=100 bot
 첫 설치와 이후 모든 배포에서 봇 연결 상태 확인 후 Discord 명령어를 자동 등록합니다. 등록이 실패하면 배포를 실패 처리하고, 이전 버전이 있는 경우 해당 코드로 복구한 뒤 이전 명령어 정의도 다시 등록합니다. 복구 또는 재등록 실패는 Actions 로그에서 확인해야 합니다. 수동으로 명령어만 다시 등록하려면 다음을 실행하세요.
 
 ```sh
-docker compose -p maple-bot exec -T bot node scripts/register.js
+docker compose -p maple-bot exec -T bot node scripts/register.ts
 ```
 
 처음에는 앱을 Discord 서버에 초대해야 합니다. 로그에 출력되는 토큰 등 비밀값을 공유하지 마세요. 기존 스크립트는 오류의 코드만 출력하도록 설계되어 있습니다.

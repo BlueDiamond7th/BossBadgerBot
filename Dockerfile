@@ -7,4 +7,4 @@ COPY src ./src
 COPY scripts ./scripts
 USER node
 ENV NODE_ENV=production
-CMD ["node", "src/bot.js"]
+CMD ["node", "src/bot.ts"]

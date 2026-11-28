@@ -265,4 +265,4 @@
 
 알림은 개인 메시지 토큰에 의존하지 않고 봇이 저장된 채널로 발송한다. 회차·조건 버전·알림 종류별 작업을 저장하고 재시작 후 복구한다. 발송과 DB 기록 사이의 장애로 전송 결과가 불명확하면 자동 재전송을 반복하지 않고 상태와 수동 재알림 수단을 남긴다. 출발 전이며 예정 시각에서 10분 이내인 지연 작업만 복구 발송하고, 이미 시작한 회차에는 출발 알림을 보내지 않는다.
 
-기존 연결 지점은 파티 규칙 src/service.js, 개인 조작 src/interactions.js, 화면 src/views.js, 관리판 src/board.js, 시작·종료와 정기 처리 src/bot.js다. 첫 구현은 schedule.js, schedule-views.js, schedule-interactions.js, schedule-worker.js로 분리했다. 실제 사용법과 검증 범위는 README의 2026-11-14 보스 일정 항목을 따른다.
+기존 연결 지점은 파티 규칙 src/service.ts, 개인 조작 src/interactions.ts, 화면 src/views.ts, 관리판 src/board.ts, 시작·종료와 정기 처리 src/bot.ts다. 첫 구현은 schedule.ts, schedule-views.ts, schedule-interactions.ts, schedule-worker.ts로 분리했다. 실제 사용법과 검증 범위는 README의 2026-11-14 보스 일정 항목을 따른다.

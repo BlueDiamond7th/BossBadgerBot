@@ -11,7 +11,7 @@ services:
     volumes:
       - ../../shared/data:/app/data
     healthcheck:
-      test: ["CMD", "node", "scripts/healthcheck.js"]
+      test: ["CMD", "node", "scripts/healthcheck.ts"]
       interval: 10s
       timeout: 5s
       start_period: 30s

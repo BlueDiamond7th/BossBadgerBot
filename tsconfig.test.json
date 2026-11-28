@@ -1,0 +1,6 @@
+{
+  // Tests build Discord fakes from plain objects, so they are checked without null-safety.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "strict": false },
+  "include": ["tests"]
+}
