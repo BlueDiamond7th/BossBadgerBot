@@ -217,3 +217,31 @@ test('changing a series time back preserves weekly identity and does not revive 
   for(const old of original){const current=f.book.get(ctx(),old.id);assert.equal(current.originalAt,old.original_at);if(current.status!=='cancelled')assert.equal(current.startAt,current.originalAt);}
   assert.equal(f.repository.db.prepare('SELECT COUNT(*) n FROM schedules WHERE series_id=?').get(s.seriesId).n,original.length);
 });
+test('schedule receipts expire after a week and finished jobs of long-ended runs are pruned',t=>{
+  const f=fixture(t),done=f.make(),upcoming=f.make({startAt:f.now()+60*DAY});
+  const count=sql=>f.repository.db.prepare(sql).get().n;
+  assert.ok(count('SELECT COUNT(*) n FROM schedule_receipts WHERE created_at IS NOT NULL')>0);
+  // A failed publish of a run still 60 days away must stay visible in the 관리 menu.
+  f.repository.db.prepare("UPDATE schedule_jobs SET state='failed' WHERE schedule_id=?").run(upcoming.id);
+  f.repository.db.prepare("UPDATE schedule_jobs SET state='sent' WHERE schedule_id=?").run(done.id);
+  f.repository.db.prepare("INSERT INTO schedule_jobs(id,schedule_id,version,kind,due_at,data_json) VALUES('later',?,1,'reminder',?,'{}')").run(done.id,f.now()+DAY);
+  f.advance(40*DAY);f.book.maintenance(ctx());
+  assert.equal(f.book.get(ctx(),done.id).status,'elapsed');
+  const pruned=f.book.pruneHistory();
+  assert.ok(pruned.receipts>0);assert.ok(pruned.jobs>0);
+  assert.equal(count('SELECT COUNT(*) n FROM schedule_receipts'),0);
+  assert.equal(count(`SELECT COUNT(*) n FROM schedule_jobs WHERE schedule_id='${done.id}' AND state='sent'`),0);
+  assert.equal(count(`SELECT COUNT(*) n FROM schedule_jobs WHERE id='later'`),1,'pending jobs are kept');
+  assert.ok(count(`SELECT COUNT(*) n FROM schedule_jobs WHERE schedule_id='${upcoming.id}' AND state='failed'`)>0);
+  assert.equal(f.book.deliveryIssues(ctx(),upcoming.id).length>0,true);
+});
+test('older databases get a receipt timestamp and keep deduplicating',t=>{
+  const repository=new Repository(':memory:');t.after(()=>repository.close());const service=new PartyService(repository);
+  repository.db.exec('CREATE TABLE schedule_receipts(id TEXT PRIMARY KEY,guild_id TEXT NOT NULL,thread_id TEXT NOT NULL,user_id TEXT NOT NULL,action TEXT NOT NULL,result_json TEXT NOT NULL)');
+  repository.db.prepare("INSERT INTO schedule_receipts VALUES('legacy','g','t','u1','draft','1')").run();
+  const book=new ScheduleService({repository,service,now:()=>START});
+  assert.equal(repository.db.prepare("SELECT created_at FROM schedule_receipts WHERE id='legacy'").get().created_at,START);
+  assert.equal(book.transaction(ctx(),'legacy','draft',()=>assert.fail('replay must not run again')),1);
+  new ScheduleService({repository,service,now:()=>START+DAY});
+  assert.equal(repository.db.prepare("SELECT created_at FROM schedule_receipts WHERE id='legacy'").get().created_at,START,'migration runs once');
+});
