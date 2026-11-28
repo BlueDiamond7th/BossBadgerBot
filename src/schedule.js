@@ -3,6 +3,9 @@ import { requireRule } from './errors.js';
 import { requireEditable } from './access.js';
 
 const DAY=86400_000,WEEK=7*DAY,KST=9*3600_000;
+// Discord retries an interaction within minutes, so request receipts only need to outlive that.
+// Delivery jobs stay a while after their run ends so recent failures can still be reviewed.
+export const RECEIPT_TTL=7*DAY,JOB_TTL=30*DAY;
 export const scheduleDate=at=>new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false});
 export function parseScheduleTime(input,now=Date.now()) {
   const s=String(input??'').trim(),today=new Date(now+KST).toISOString().slice(0,10);
@@ -33,6 +36,12 @@ export class ScheduleService {
       CREATE TABLE IF NOT EXISTS schedule_edits(id INTEGER PRIMARY KEY,schedule_id TEXT NOT NULL,user_id TEXT NOT NULL,at INTEGER NOT NULL,before_json TEXT NOT NULL,after_json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS schedule_jobs(id TEXT PRIMARY KEY,schedule_id TEXT NOT NULL,version INTEGER NOT NULL,kind TEXT NOT NULL,due_at INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending',data_json TEXT NOT NULL,error TEXT);
       CREATE INDEX IF NOT EXISTS schedule_jobs_due ON schedule_jobs(state,due_at);`);
+    // Older databases have no receipt timestamp; start their clock now so they expire after RECEIPT_TTL.
+    if(!this.db.prepare('PRAGMA table_info(schedule_receipts)').all().some(c=>c.name==='created_at')) {
+      this.db.exec('ALTER TABLE schedule_receipts ADD COLUMN created_at INTEGER');
+      this.db.prepare('UPDATE schedule_receipts SET created_at=? WHERE created_at IS NULL').run(this.now());
+    }
+    this.db.exec('CREATE INDEX IF NOT EXISTS schedule_receipts_age ON schedule_receipts(created_at);');
   }
   transaction(ctx,rid,action,fn) {
     this.db.exec('BEGIN IMMEDIATE');
@@ -40,7 +49,7 @@ export class ScheduleService {
       const old=this.db.prepare('SELECT * FROM schedule_receipts WHERE id=?').get(rid);
       if(old) {requireRule(old.guild_id===ctx.guildId&&old.thread_id===ctx.threadId&&old.user_id===ctx.userId&&old.action===action,'이 요청을 다시 사용할 수 없어요.','FORBIDDEN');this.db.exec('COMMIT');return JSON.parse(old.result_json);}
       const result=fn();
-      this.db.prepare('INSERT INTO schedule_receipts VALUES(?,?,?,?,?,?)').run(rid,ctx.guildId,ctx.threadId,ctx.userId,action,JSON.stringify(result??null));
+      this.db.prepare('INSERT INTO schedule_receipts(id,guild_id,thread_id,user_id,action,result_json,created_at) VALUES(?,?,?,?,?,?,?)').run(rid,ctx.guildId,ctx.threadId,ctx.userId,action,JSON.stringify(result??null),this.now());
       this.db.exec('COMMIT');return result;
     } catch(e) {this.db.exec('ROLLBACK');throw e;}
   }
@@ -259,6 +268,15 @@ export class ScheduleService {
       }
       return s;
     });
+  }
+  // Drops expired request receipts and finished delivery jobs of runs that ended long ago.
+  // Pending/running jobs and jobs of upcoming runs are kept so retries and the 관리 menu still work.
+  pruneHistory() {
+    const now=this.now();
+    const receipts=Number(this.db.prepare('DELETE FROM schedule_receipts WHERE created_at<?').run(now-RECEIPT_TTL).changes);
+    const jobs=Number(this.db.prepare(`DELETE FROM schedule_jobs WHERE state NOT IN ('pending','running') AND due_at<?
+      AND schedule_id IN (SELECT id FROM schedules WHERE status IN ('cancelled','elapsed') OR end_at<?)`).run(now-JOB_TTL,now-JOB_TTL).changes);
+    return {receipts,jobs};
   }
   markMessage(ctx,id,messageId,revision) {this.db.prepare('UPDATE schedules SET message_id=?,rendered=? WHERE id=? AND guild_id=? AND thread_id=?').run(messageId,revision,id,ctx.guildId,ctx.threadId);}
   scopes() {return this.db.prepare('SELECT DISTINCT guild_id,thread_id FROM schedules UNION SELECT guild_id,thread_id FROM schedule_series').all().map(r=>({guildId:r.guild_id,threadId:r.thread_id,userId:'system'}));}

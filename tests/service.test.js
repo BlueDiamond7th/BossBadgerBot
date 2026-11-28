@@ -152,3 +152,14 @@ test('name-only registration supports edits and unknown-world party operations',
   assert.equal(s.copyParty(ctx(),p.id,'B',rid()).characterIds.length,2);
   s.archive(ctx(),p.id,true,rid());assert.equal(s.archive(ctx(),p.id,false,rid()).archived,false);
 });
+test('request receipts older than a week are pruned while recent ones still block replays',t=>{
+  const {s,repo}=fixture(t);
+  s.register(ctx(),{name:'오래된',world:'루나'},'old-rid');s.register(ctx(),{name:'최근',world:'루나'},'new-rid');
+  repo.db.prepare("UPDATE receipts SET created_at=datetime('now','-8 days') WHERE request_id='old-rid'").run();
+  assert.equal(repo.pruneReceipts(),1);
+  const ids=repo.db.prepare('SELECT request_id FROM receipts').all().map(r=>r.request_id);
+  assert.ok(ids.includes('new-rid')&&!ids.includes('old-rid'));
+  // The recent receipt still deduplicates a Discord retry.
+  assert.equal(s.register(ctx(),{name:'최근',world:'루나'},'new-rid').name,'최근');
+  assert.equal(s.snapshot(ctx()).characters.filter(c=>c.name==='최근').length,1);
+});

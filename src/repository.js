@@ -19,7 +19,7 @@ export class Repository {
       request_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, thread_id TEXT NOT NULL,
       user_id TEXT NOT NULL, action TEXT NOT NULL, result_json TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ); PRAGMA user_version=1;`);
+    ); CREATE INDEX IF NOT EXISTS receipts_age ON receipts(created_at); PRAGMA user_version=1;`);
   }
   read(ctx) {
     const row=this.db.prepare('SELECT state_json FROM workspaces WHERE guild_id=? AND thread_id=?').get(ctx.guildId,ctx.threadId);
@@ -46,6 +46,7 @@ export class Repository {
       this.db.exec('COMMIT'); return result;
     } catch(error) { this.db.exec('ROLLBACK'); throw error; }
   }
-  pruneReceipts() { this.db.prepare("DELETE FROM receipts WHERE created_at < datetime('now','-7 days')").run(); }
+  // Request receipts only guard against Discord retries; a week is far longer than any retry.
+  pruneReceipts() { return Number(this.db.prepare("DELETE FROM receipts WHERE created_at < datetime('now','-7 days')").run().changes); }
   close() { this.db.close(); }
 }
