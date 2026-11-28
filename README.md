@@ -172,7 +172,7 @@ Node.js와 pnpm이 일반 경로에 있으면 `pnpm register`, `pnpm start`, `pn
 
 ## 보스 목록
 
-하드 스우부터 익스트림 발드릭스까지 결정석 가격이 있는 보스 18종을 `src/catalog.js`에 정의했습니다: 스우, 데미안, 가디언 엔젤 슬라임, 루시드, 윌, 더스크, 진 힐라, 듄켈, 검은 마법사(월간), 선택받은 세렌, 감시자 칼로스, 최초의 대적자, 카링, 찬란한 흉성, 림보, 발드릭스, 유피테르, 벨로나. 보스를 추가하거나 난이도를 변경한 뒤에는 `/파티 보스추가`·`/결정석 가격수정` 선택지를 반영하도록 `./run.command register`를 다시 실행합니다.
+하드 스우부터 익스트림 발드릭스까지 결정석 가격이 있는 보스 18종을 `src/catalog.ts`에 정의했습니다: 스우, 데미안, 가디언 엔젤 슬라임, 루시드, 윌, 더스크, 진 힐라, 듄켈, 검은 마법사(월간), 선택받은 세렌, 감시자 칼로스, 최초의 대적자, 카링, 찬란한 흉성, 림보, 발드릭스, 유피테르, 벨로나. 보스를 추가하거나 난이도를 변경한 뒤에는 `/파티 보스추가`·`/결정석 가격수정` 선택지를 반영하도록 `./run.command register`를 다시 실행합니다.
 
 보스마다 결정석 수익을 나눌 최대 인원(`maxParty`)을 두고, 난이도별 예외는 `partyLimits`로 지정합니다. 최초의 대적자·찬란한 흉성·림보·발드릭스·유피테르·벨로나는 3인, 감시자 칼로스·카링(전 난이도)과 검밑솔·세렌·검은 마법사는 6인, 익스트림 스우는 2인입니다. 노말 진 힐라 이하 보스는 솔플로 가정해 가격을 두지 않습니다. 보스 목록과 가격은 실제 게임 업데이트와 대조해 유지해야 합니다.
 
@@ -236,6 +236,7 @@ Discord 봇 토큰은 DB에 저장하지 않습니다. 개인 넥슨 API 키는 
 ```sh
 ./run.command check
 ./run.command test
+pnpm typecheck
 ```
 
 테스트는 로컬 DB와 디스코드 상호작용 모형을 사용하며, 실제 디스코드에 메시지를 보내지 않습니다. 권한, 스레드 분리, 등록 개수, 중복 요청, 파티 편성, 보스 목록, 버튼 버전, 재시작 유지와 Discord UI 크기 제한을 검증합니다.
@@ -248,25 +249,27 @@ Discord 봇 토큰은 DB에 저장하지 않습니다. 개인 넥슨 API 키는 
 
 ## 소스 구조
 
+소스는 **TypeScript**입니다. Node.js 24가 `.ts` 파일의 타입 표기만 지우고 바로 실행하므로 빌드 단계나 `dist/` 폴더가 없습니다. 그래서 `enum`·`namespace`처럼 실행 코드가 생기는 문법은 쓰지 않습니다(`erasableSyntaxOnly`). 타입 검사는 `pnpm typecheck`로 하고, CI에서도 테스트 전에 실행합니다. 파티·캐릭터·보스방 상태 같은 공통 도메인 타입은 `src/types.ts`에 모았습니다.
+
 | 파일 | 역할 |
 |---|---|
-| `src/bot.js` | Gateway 연결과 실행 |
-| `src/commands.js` | 슬래시 명령어 정의 |
-| `src/access.js` | 실제 스레드 참가자·권한 확인 |
-| `src/interactions.js` | 명령·버튼·모달 처리 |
-| `src/views.js` | 관리판·목록·편성 메뉴 |
-| `src/service.js` | 캐릭터·파티·보스 관리 규칙 |
-| `src/repository.js` | SQLite 트랜잭션·영구 저장·중복 방지 |
-| `src/board.js` | 공용 관리판 갱신·재생성 |
-| `src/catalog.js` | 보스·난이도·최대 인원·결정석 기본 가격 |
-| `src/records.js` | 스케줄러 캐시 기반 보스 기록 조회·갱신·저장 |
-| `src/revenue.js` | 결정석 가격표, 파티 수익, 분배금 계산·수정 로그 |
-| `src/schedule.js` | 일정·투표·정기 참석·회차·알림 예약 저장 |
-| `src/schedule-views.js` | 공개 일정 카드·개인 입력 화면 |
-| `src/schedule-interactions.js` | 일정 명령·버튼·모달 처리 |
-| `src/schedule-worker.js` | 정기 회차 생성·공개 카드 갱신·예약 알림 복구 |
+| `src/bot.ts` | Gateway 연결과 실행 |
+| `src/commands.ts` | 슬래시 명령어 정의 |
+| `src/access.ts` | 실제 스레드 참가자·권한 확인 |
+| `src/interactions.ts` | 명령·버튼·모달 처리 |
+| `src/views.ts` | 관리판·목록·편성 메뉴 |
+| `src/service.ts` | 캐릭터·파티·보스 관리 규칙 |
+| `src/repository.ts` | SQLite 트랜잭션·영구 저장·중복 방지 |
+| `src/board.ts` | 공용 관리판 갱신·재생성 |
+| `src/catalog.ts` | 보스·난이도·최대 인원·결정석 기본 가격 |
+| `src/records.ts` | 스케줄러 캐시 기반 보스 기록 조회·갱신·저장 |
+| `src/revenue.ts` | 결정석 가격표, 파티 수익, 분배금 계산·수정 로그 |
+| `src/schedule.ts` | 일정·투표·정기 참석·회차·알림 예약 저장 |
+| `src/schedule-views.ts` | 공개 일정 카드·개인 입력 화면 |
+| `src/schedule-interactions.ts` | 일정 명령·버튼·모달 처리 |
+| `src/schedule-worker.ts` | 정기 회차 생성·공개 카드 갱신·예약 알림 복구 |
 
-웹 연결 시 사용자·스레드 권한은 웹 서버에서도 검증해야 합니다. `service.js`의 사용자 문맥은 외부 입력을 그대로 전달하지 않고 인증된 서버 코드에서 구성하는 전제입니다.
+웹 연결 시 사용자·스레드 권한은 웹 서버에서도 검증해야 합니다. `service.ts`의 사용자 문맥은 외부 입력을 그대로 전달하지 않고 인증된 서버 코드에서 구성하는 전제입니다.
 
 ## 다음 구현 순서
 
@@ -290,7 +293,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 이 값은 **개인 API 키를 암호화하는 서버 비밀값**이며 넥슨에서 발급받는 개인 키와 다릅니다. Git·채팅에 올리지 말고 재배포에도 유지하세요. DB 복원 시에도 동일한 암호화 키가 필요합니다. 키를 잃거나 바꾸면 저장된 개인 키를 복호화할 수 없습니다.
 
-배포·봇 재시작 후 명령어 정의를 다시 등록합니다. Docker에서는 [배포 안내](deploy/README.md)의 `node scripts/register.js` 실행 방법을 따릅니다.
+배포·봇 재시작 후 명령어 정의를 다시 등록합니다. Docker에서는 [배포 안내](deploy/README.md)의 `node scripts/register.ts` 실행 방법을 따릅니다.
 
 ### 사용자 흐름
 
