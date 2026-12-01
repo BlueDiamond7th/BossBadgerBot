@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
-import { parseMeso, formatMeso, distribution, partyRevenue, PriceBook, DistributionBook } from '../src/revenue.ts';
-import { DEFAULT_CRYSTAL_PRICES, BOSSES, bossById, partyLimit } from '../src/catalog.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService } from '../src/store/party-service.ts';
+import { parseMeso, formatMeso, distribution, partyRevenue } from '../src/core/money.ts';
+import { PriceBook } from '../src/store/prices.ts';
+import { DistributionBook } from '../src/store/distributions.ts';
+import { DEFAULT_CRYSTAL_PRICES, BOSSES, bossById, partyLimit } from '../src/core/catalog.ts';
 
 const ctx=(userId='u1')=>({guildId:'g',threadId:'t',userId,isManager:false,eligibleOwnerIds:new Set(['u1','u2','u3','u4'])});
 function fixture(t) {

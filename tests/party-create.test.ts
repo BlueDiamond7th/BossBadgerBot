@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
-import { createHandler } from '../src/interactions.ts';
-import { parseBossList, parseCharacterList, pickRepresentatives, createPartyWith, bossOptionGroups, memberMentions } from '../src/party-create.ts';
-import * as views from '../src/views.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService, createPartyWith } from '../src/store/party-service.ts';
+import { createHandler } from '../src/discord/handler.ts';
+import { parseBossList, parseCharacterList, pickRepresentatives, bossOptionGroups, memberMentions } from '../src/core/party-input.ts';
+import * as views from '../src/discord/views/index.ts';
 
 const ctx=(userId='u1')=>({guildId:'g',threadId:'t',userId,isManager:false,eligibleOwnerIds:new Set(['u1','u2','u3','u4'])});
 function setup(t) {

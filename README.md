@@ -172,7 +172,7 @@ Node.js와 pnpm이 일반 경로에 있으면 `pnpm register`, `pnpm start`, `pn
 
 ## 보스 목록
 
-하드 스우부터 익스트림 발드릭스까지 결정석 가격이 있는 보스 18종을 `src/catalog.ts`에 정의했습니다: 스우, 데미안, 가디언 엔젤 슬라임, 루시드, 윌, 더스크, 진 힐라, 듄켈, 검은 마법사(월간), 선택받은 세렌, 감시자 칼로스, 최초의 대적자, 카링, 찬란한 흉성, 림보, 발드릭스, 유피테르, 벨로나. 보스를 추가하거나 난이도를 변경한 뒤에는 `/파티 보스추가`·`/결정석 가격수정` 선택지를 반영하도록 `./run.command register`를 다시 실행합니다.
+하드 스우부터 익스트림 발드릭스까지 결정석 가격이 있는 보스 18종을 `src/core/catalog.ts`에 정의했습니다: 스우, 데미안, 가디언 엔젤 슬라임, 루시드, 윌, 더스크, 진 힐라, 듄켈, 검은 마법사(월간), 선택받은 세렌, 감시자 칼로스, 최초의 대적자, 카링, 찬란한 흉성, 림보, 발드릭스, 유피테르, 벨로나. 보스를 추가하거나 난이도를 변경한 뒤에는 `/파티 보스추가`·`/결정석 가격수정` 선택지를 반영하도록 `./run.command register`를 다시 실행합니다.
 
 보스마다 결정석 수익을 나눌 최대 인원(`maxParty`)을 두고, 난이도별 예외는 `partyLimits`로 지정합니다. 최초의 대적자·찬란한 흉성·림보·발드릭스·유피테르·벨로나는 3인, 감시자 칼로스·카링(전 난이도)과 검밑솔·세렌·검은 마법사는 6인, 익스트림 스우는 2인입니다. 노말 진 힐라 이하 보스는 솔플로 가정해 가격을 두지 않습니다. 보스 목록과 가격은 실제 게임 업데이트와 대조해 유지해야 합니다.
 
@@ -268,25 +268,48 @@ pnpm typecheck
 
 소스는 **TypeScript**입니다. Node.js 24가 `.ts` 파일의 타입 표기만 지우고 바로 실행하므로 빌드 단계나 `dist/` 폴더가 없습니다. 그래서 `enum`·`namespace`처럼 실행 코드가 생기는 문법은 쓰지 않습니다(`erasableSyntaxOnly`). 타입 검사는 `pnpm typecheck`로 하고, CI에서도 테스트 전에 실행합니다. 파티·캐릭터·보스방 상태 같은 공통 도메인 타입은 `src/types.ts`에 모았습니다.
 
-| 파일 | 역할 |
-|---|---|
-| `src/bot.ts` | Gateway 연결과 실행 |
-| `src/commands.ts` | 슬래시 명령어 정의 |
-| `src/access.ts` | 실제 스레드 참가자·권한 확인 |
-| `src/interactions.ts` | 명령·버튼·모달 처리 |
-| `src/views.ts` | 관리판·목록·편성 메뉴 |
-| `src/service.ts` | 캐릭터·파티·보스 관리 규칙 |
-| `src/repository.ts` | SQLite 트랜잭션·영구 저장·중복 방지 |
-| `src/board.ts` | 공용 관리판 갱신·재생성 |
-| `src/catalog.ts` | 보스·난이도·최대 인원·결정석 기본 가격 |
-| `src/records.ts` | 스케줄러 캐시 기반 보스 기록 조회·갱신·저장 |
-| `src/revenue.ts` | 결정석 가격표, 파티 수익, 분배금 계산·수정 로그 |
-| `src/schedule.ts` | 일정·투표·정기 참석·회차·알림 예약 저장 |
-| `src/schedule-views.ts` | 공개 일정 카드·개인 입력 화면 |
-| `src/schedule-interactions.ts` | 일정 명령·버튼·모달 처리 |
-| `src/schedule-worker.ts` | 정기 회차 생성·공개 카드 갱신·예약 알림 복구 |
+계층마다 의존할 수 있는 방향이 정해져 있습니다. 아래로만 가져다 쓰고, 위 계층을 가져오지 않습니다.
 
-웹 연결 시 사용자·스레드 권한은 웹 서버에서도 검증해야 합니다. `service.ts`의 사용자 문맥은 외부 입력을 그대로 전달하지 않고 인증된 서버 코드에서 구성하는 전제입니다.
+```text
+src/bot.ts · config.ts   실행과 조립: 모든 계층을 만들고 연결
+discord/                 Discord 입력·화면 (store·core·ops·jobs 사용)
+jobs/                    일정 알림 작업자 (store·discord 화면 사용)
+store/                   SQLite 저장과 도메인 서비스 (core·nexon·ops 사용)
+nexon/ · ops/            넥슨 API 클라이언트 · 오류 로그
+core/                    순수 규칙과 타입 (아무것도 가져오지 않음)
+```
+
+| 경로 | 역할 |
+|---|---|
+| `src/bot.ts` | Gateway 연결, 각 서비스 생성·연결, 정기 작업, 종료 처리 |
+| `src/core/types.ts` | 공통 도메인 타입 (보스방 상태, 캐릭터, 파티, 스펙) |
+| `src/core/catalog.ts` | 보스·난이도·최대 인원·결정석 기본 가격 |
+| `src/core/money.ts` | 메소 입력·표기, 분배 비율·몫 계산, 파티 결정석 수익 |
+| `src/core/boss-record.ts` | 주차별 보스 기록 타입과 1인 몫 계산 |
+| `src/core/party-input.ts` | `/파티 생성` 입력 해석, 대표 캐릭터 고르기, 편성 알림 문구 |
+| `src/core/spec-diff.ts` | 스펙 스냅숏 간 변화 문구 |
+| `src/core/time.ts` | KST 날짜·주차·일정 시간 해석 |
+| `src/store/repository.ts` | 보스방 상태 SQLite 트랜잭션·중복 요청 방지 |
+| `src/store/party-service.ts` | 캐릭터·파티·보스 관리 규칙, 파티 한 번에 만들기 |
+| `src/store/prices.ts` · `distributions.ts` | 결정석 가격표 · 분배 기록과 수정 로그 |
+| `src/store/boss-records.ts` | 스케줄러 캐시 기반 보스 기록 조회·저장·인원 편집 |
+| `src/store/connections.ts` | 개인 API 키 암호화 저장, 계정 캐릭터 선택 |
+| `src/store/spec-tracker.ts` | 스펙·스케줄러 수집과 보관 |
+| `src/store/schedules.ts` | 일정·투표·정기 참석·회차·알림 예약 저장 |
+| `src/nexon/client.ts` | 넥슨 Open API 호출 (순서 보장·호출 예산·시간 제한) |
+| `src/ops/error-log.ts` | 오류·시간 초과 기록 (`/오류로그`) |
+| `src/jobs/schedule-worker.ts` | 정기 회차 생성·공개 카드 갱신·예약 알림 복구 |
+| `src/discord/commands.ts` | 슬래시 명령어 정의 |
+| `src/discord/access.ts` | 실제 채널·스레드 참가자·권한 확인 |
+| `src/discord/handler.ts` | 공통 흐름: 응답 예약, 참가자 확인, 기능별 처리기 호출, 응답·알림·관리판 갱신, 오류 처리 |
+| `src/discord/kit.ts` | 처리기들이 함께 쓰는 조회·화면 도우미 |
+| `src/discord/handlers/*.ts` | 기능별 처리: 보스방·캐릭터·스펙·파티·히스토리·결정석·분배·일정·오류로그·자동완성 |
+| `src/discord/views/*.ts` | 기능별 화면: 관리판·캐릭터 목록·파티·스펙·연결·히스토리·가격표·분배·일정·오류로그 |
+| `src/discord/board.ts` | 공용 관리판 갱신·재생성 |
+
+새 버튼은 해당 기능의 `handlers/*.ts`에 처리 블록과 `…Actions` 목록 항목을 함께 추가합니다. 같은 동작 이름이 두 처리기에 있으면 테스트에서 실패합니다.
+
+웹 연결 시 사용자·스레드 권한은 웹 서버에서도 검증해야 합니다. `store/party-service.ts`의 사용자 문맥은 외부 입력을 그대로 전달하지 않고 인증된 서버 코드에서 구성하는 전제입니다.
 
 ## 다음 구현 순서
 

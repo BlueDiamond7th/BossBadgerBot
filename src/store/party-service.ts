@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { requireRule } from './errors.ts';
-import { bossById } from './catalog.ts';
+import { DomainError, requireRule } from '../core/errors.ts';
+import { BOSSES, DIFFICULTIES, bossById } from '../core/catalog.ts';
+import { MAX_PARTY_MEMBERS, MAX_PARTY_BOSSES } from '../core/party-input.ts';
 import type { Repository } from './repository.ts';
-import type { Character, Ctx, Party, WorkspaceState } from './types.ts';
+import type { Character, Ctx, Party, WorkspaceState, PartyBoss } from '../core/types.ts';
 
 export interface CharacterInput { name?: string|null; world?: string|null; job?: string|null }
 type Version=number|null|undefined;
@@ -122,4 +123,32 @@ export class PartyService {
     if(worlds(partyCharacters).size>1) notices.push('API 확인 결과 서로 다른 월드의 캐릭터가 있어요. 파티 구성을 수정해 주세요.');
     return notices.concat(state.parties.filter(other=>!other.archived&&other.id!==p.id&&other.characterIds.some(id=>p.characterIds.includes(id))&&other.bosses.some(b=>p.bosses.some(x=>x.bossId===b.bossId))).map(other=>`${other.name}: 같은 캐릭터의 보스가 겹쳐요. 보상 주기를 확인해 주세요.`));
   }
+}
+
+
+// Party permission rule shared with schedules: the creator or a channel manager may edit.
+export function requireEditable(ctx: Ctx,p: Party,version: number|null=null): Party {
+  requireRule(p.creatorId===ctx.userId||ctx.isManager,'파티 생성자 또는 해당 채널/스레드 관리 권한이 있는 사람만 편집할 수 있어요.','FORBIDDEN');
+  if(version!==null) requireRule(p.version===version,'파티가 변경됐어요. 파티 정보를 다시 열어 주세요.','STALE');
+  return p;
+}
+
+// Creates the party, then adds what passes the existing party rules. A modal loses its input on
+// failure, so rule violations are reported as skipped items instead of rejecting the whole form.
+export function createPartyWith(service: PartyService,ctx: Ctx,{name,characterIds=[],bosses=[]}: {name: string; characterIds?: string[]; bosses?: PartyBoss[]},rid: string): {party: Party; added: (Character|undefined)[]; skipped: string[]} {
+  requireRule(characterIds.length<=MAX_PARTY_MEMBERS,`캐릭터는 최대 ${MAX_PARTY_MEMBERS}명까지 고를 수 있어요.`);
+  const party=service.createParty(ctx,name,`${rid}:party`),added: (Character|undefined)[]=[],skipped: string[]=[];
+  const state=service.snapshot(ctx),nameOf=(id: string)=>state.characters.find(c=>c.id===id)?.name??'캐릭터';
+  for(const [i,id] of [...new Set(characterIds)].entries()) {
+    try {service.addCharacter(ctx,party.id,id,`${rid}:c${i}`);added.push(state.characters.find(c=>c.id===id));}
+    catch(error) {if(!(error instanceof DomainError)) throw error;skipped.push(`${nameOf(id)}: ${error.message}`);}
+  }
+  for(const [i,b] of bosses.entries()) {
+    const label=`${b.difficulty} ${BOSSES.find(x=>x.id===b.bossId)?.name??b.bossId}`;
+    if(i>=MAX_PARTY_BOSSES) {skipped.push(`${label}: 보스는 최대 ${MAX_PARTY_BOSSES}개까지 등록해요.`);continue;}
+    if(!DIFFICULTIES.includes(b.difficulty)) {skipped.push(`${label}: 지원하지 않는 난이도예요.`);continue;}
+    try {service.addBoss(ctx,party.id,b.bossId,b.difficulty,`${rid}:b${i}`);}
+    catch(error) {if(!(error instanceof DomainError)) throw error;skipped.push(`${label}: ${error.message}`);}
+  }
+  return {party:service.getParty(ctx,party.id),added,skipped};
 }

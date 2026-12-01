@@ -1,8 +1,8 @@
-import { board } from './views.ts';
-import { errorCode } from './errors.ts';
-import type { PartyService } from './service.ts';
-import type { ScheduleService } from './schedule.ts';
-import type { Ctx } from './types.ts';
+import { board } from './views/board.ts';
+import { errorCode } from '../core/errors.ts';
+import type { PartyService } from '../store/party-service.ts';
+import type { ScheduleService } from '../store/schedules.ts';
+import type { Ctx } from '../core/types.ts';
 
 /** Anything with a channel and a unique id: an interaction, or a synthetic one from a background job. */
 export interface BoardSource { channel: any; id: string }

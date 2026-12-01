@@ -1,8 +1,5 @@
-import { DomainError, requireRule } from './errors.ts';
-import { BOSSES, DIFFICULTIES } from './catalog.ts';
-import type { PartyService } from './service.ts';
-import type { CharacterStats } from './specs.ts';
-import type { Boss, Character, Ctx, Party, PartyBoss, WorkspaceState } from './types.ts';
+import { BOSSES } from './catalog.ts';
+import type { Boss, Character, CharacterStats, PartyBoss, WorkspaceState } from './types.ts';
 
 export const MAX_PARTY_MEMBERS=6, MAX_PARTY_BOSSES=12;
 const squash=(v: unknown)=>String(v??'').normalize('NFC').replace(/\s+/g,'').toLocaleLowerCase();
@@ -51,25 +48,6 @@ export function pickRepresentatives(state: WorkspaceState,userIds: string[],stat
     ids.push(own[0].id);world??=own[0].world??null;
   }
   return {ids,errors};
-}
-// Creates the party, then adds what passes the existing party rules. A modal loses its input on
-// failure, so rule violations are reported as skipped items instead of rejecting the whole form.
-export function createPartyWith(service: PartyService,ctx: Ctx,{name,characterIds=[],bosses=[]}: {name: string; characterIds?: string[]; bosses?: PartyBoss[]},rid: string): {party: Party; added: (Character|undefined)[]; skipped: string[]} {
-  requireRule(characterIds.length<=MAX_PARTY_MEMBERS,`캐릭터는 최대 ${MAX_PARTY_MEMBERS}명까지 고를 수 있어요.`);
-  const party=service.createParty(ctx,name,`${rid}:party`),added: (Character|undefined)[]=[],skipped: string[]=[];
-  const state=service.snapshot(ctx),nameOf=(id: string)=>state.characters.find(c=>c.id===id)?.name??'캐릭터';
-  for(const [i,id] of [...new Set(characterIds)].entries()) {
-    try {service.addCharacter(ctx,party.id,id,`${rid}:c${i}`);added.push(state.characters.find(c=>c.id===id));}
-    catch(error) {if(!(error instanceof DomainError)) throw error;skipped.push(`${nameOf(id)}: ${error.message}`);}
-  }
-  for(const [i,b] of bosses.entries()) {
-    const label=`${b.difficulty} ${BOSSES.find(x=>x.id===b.bossId)?.name??b.bossId}`;
-    if(i>=MAX_PARTY_BOSSES) {skipped.push(`${label}: 보스는 최대 ${MAX_PARTY_BOSSES}개까지 등록해요.`);continue;}
-    if(!DIFFICULTIES.includes(b.difficulty)) {skipped.push(`${label}: 지원하지 않는 난이도예요.`);continue;}
-    try {service.addBoss(ctx,party.id,b.bossId,b.difficulty,`${rid}:b${i}`);}
-    catch(error) {if(!(error instanceof DomainError)) throw error;skipped.push(`${label}: ${error.message}`);}
-  }
-  return {party:service.getParty(ctx,party.id),added,skipped};
 }
 // One public message per batch: "@owner **캐릭터**이(가) **파티** 파티에 편성됐어요."
 export function memberMentions(characters: (Character|undefined)[],partyName: string,actorId: string): {users: string[]; content: string}|null {

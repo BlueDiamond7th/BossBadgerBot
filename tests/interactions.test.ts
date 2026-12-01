@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MessageFlags, PermissionFlagsBits, ChannelType } from 'discord.js';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
-import { PersonalConnections } from '../src/connections.ts';
-import { createHandler } from '../src/interactions.ts';
-import { contextFor, isThreadMember, eligibleOwners } from '../src/access.ts';
-import { DomainError } from '../src/errors.ts';
-import { commandJSON } from '../src/commands.ts';
-import * as views from '../src/views.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService } from '../src/store/party-service.ts';
+import { PersonalConnections } from '../src/store/connections.ts';
+import { createHandler } from '../src/discord/handler.ts';
+import { contextFor, isThreadMember, eligibleOwners } from '../src/discord/access.ts';
+import { DomainError } from '../src/core/errors.ts';
+import { commandJSON } from '../src/discord/commands.ts';
+import * as views from '../src/discord/views/index.ts';
 
 const context={guildId:'g',threadId:'t',userId:'u1',isManager:false,eligibleOwnerIds:new Set(['u1','u2'])};
 let n=0;
@@ -304,4 +304,14 @@ test('all roster filters and party list pages use unique component IDs',()=>{
   const state: any={characters,parties};
   for(let page=0;page<6;page++)for(const owner of ['all','u1'])checkPayload(views.roster(state,page,owner));
   for(let page=0;page<4;page++) {checkPayload(views.partyList(state,page));checkPayload(views.partyList({...state,parties:parties.map(p=>({...p,archived:true}))},page,true));}
+});
+test('every button action the views emit is routed to exactly one feature handler',async()=>{
+  const { BUTTONS }=await import('../src/discord/handler.ts');
+  const ids=new Set<string>();
+  const { readFileSync, readdirSync }=await import('node:fs');
+  for(const f of readdirSync('src/discord/views')) for(const m of readFileSync(`src/discord/views/${f}`,'utf8').matchAll(/[`'](mp:([a-z]+))[:`'$]/g)) ids.add(m[2]);
+  // Opened before the router runs (modals) or handled outside it.
+  for(const special of ['modal','apikey','create','calc','dist','distseller','distedit','errlog','errlogkind','errlogshow']) ids.delete(special);
+  const missing=[...ids].filter(a=>!BUTTONS.has(a));
+  assert.deepEqual(missing,[]);
 });

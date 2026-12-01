@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Repository } from '../src/repository.ts';
-import { DomainError } from '../src/errors.ts';
-import { ErrorLog, classify, describe, report, setErrorSink, ERROR_MAX, ERROR_TTL } from '../src/error-log.ts';
-import { createHandler } from '../src/interactions.ts';
+import { Repository } from '../src/store/repository.ts';
+import { DomainError } from '../src/core/errors.ts';
+import { ErrorLog, classify, describe, report, setErrorSink, ERROR_MAX, ERROR_TTL } from '../src/ops/error-log.ts';
+import { createHandler } from '../src/discord/handler.ts';
 
 const ctx={guildId:'g',threadId:'t',userId:'u1',isManager:false,eligibleOwnerIds:new Set(['u1'])};
 let n=0;

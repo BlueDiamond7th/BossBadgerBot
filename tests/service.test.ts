@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService } from '../src/store/party-service.ts';
 const ctx=(userId='u1',threadId='t1',guildId='g1')=>({guildId,threadId,userId,isManager:false,eligibleOwnerIds:new Set(['u1','u2','u3'])});
 function fixture(t) {
   const repo=new Repository(':memory:'),s=new PartyService(repo);let n=0;const rid=()=>`r${++n}`;

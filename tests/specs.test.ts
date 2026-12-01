@@ -1,11 +1,13 @@
 import test from 'node:test';
+import { SpecTracker } from '../src/store/spec-tracker.ts';
+import { specChanges } from '../src/core/spec-diff.ts';
+import { NexonClient } from '../src/nexon/client.ts';
+import { kstDay } from '../src/core/time.ts';
+import { specDetail, specPicker } from '../src/discord/views/spec.ts';
 import assert from 'node:assert/strict';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
-import { SpecTracker,specChanges } from '../src/specs.ts';
-import { NexonClient,kstDay } from '../src/nexon.ts';
-import { specDetail,specPicker } from '../src/views.ts';
-import { createHandler } from '../src/interactions.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService } from '../src/store/party-service.ts';
+import { createHandler } from '../src/discord/handler.ts';
 
 const ctx={guildId:'g',threadId:'t',userId:'u',eligibleOwnerIds:new Set(['u'])};
 const data=()=>({level:280,combatPower:'100000000',equipment:{무기:{item_name:'검',starforce:'22',item_total_option:{attack_power:'500'}}},skills:{'5':{'스킬':30}},unavailable:[],preset:1});

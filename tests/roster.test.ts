@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
-import { PersonalConnections } from '../src/connections.ts';
-import { SpecTracker } from '../src/specs.ts';
-import { createHandler } from '../src/interactions.ts';
-import * as views from '../src/views.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService } from '../src/store/party-service.ts';
+import { PersonalConnections } from '../src/store/connections.ts';
+import { SpecTracker } from '../src/store/spec-tracker.ts';
+import { createHandler } from '../src/discord/handler.ts';
+import * as views from '../src/discord/views/index.ts';
 
 const ctx=(userId='u1')=>({guildId:'g',threadId:'t',userId,isManager:false});
 function setup(t) {

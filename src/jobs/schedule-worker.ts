@@ -1,10 +1,10 @@
-import { scheduleCard } from './schedule-views.ts';
-import { scheduleDate } from './schedule.ts';
-import { isParticipant } from './access.ts';
-import type { ScheduleService, Schedule } from './schedule.ts';
-import type { Ctx, Db } from './types.ts';
-import { errorCode } from './errors.ts';
-import { report } from './error-log.ts';
+import { scheduleCard } from '../discord/views/schedule.ts';
+import { scheduleDate } from '../core/time.ts';
+import { isParticipant } from '../discord/access.ts';
+import type { ScheduleService, Schedule } from '../store/schedules.ts';
+import type { Ctx, Db } from '../core/types.ts';
+import { errorCode } from '../core/errors.ts';
+import { report } from '../ops/error-log.ts';
 
 type Channel=any;
 
