@@ -1,6 +1,8 @@
 import { MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { report, ACK_WARN_MS, SLOW_MS, ERROR_KINDS } from './error-log.ts';
+import type { ErrorKind, ErrorLog } from './error-log.ts';
 import { contextFor, supportedChannel, eligibleOwners, requireEditable, visibleError } from './access.ts';
-import { requireRule, errorCode } from './errors.ts';
+import { requireRule, errorCode, DomainError } from './errors.ts';
 import { parseBossList, parseCharacterList, pickRepresentatives, bossesFromValues, createPartyWith, memberMentions } from './party-create.ts';
 import { formatMeso, parseMeso, parseRatios, equalRatios, MAX_MESO, MAX_SPLIT } from './revenue.ts';
 import { bossById } from './catalog.ts';
@@ -32,12 +34,13 @@ export interface HandlerDeps {
   verifyContext?: (i: any,guildId: string)=>Promise<Ctx>;
   resolveOwners?: (channel: any,ids: Iterable<string>)=>Promise<Set<string>>;
   refreshBoard?: BoardRefresher;
+  errorLog?: ErrorLog|null;
 }
 interface Notice { owner: string; name: string; what: string }
 interface Mentions { users: string[]; content: string }
 
 export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<unknown> {
-  const {service,guildId,tracker=null,connections=null,records=null,prices=null,distributions=null,schedules=null,scheduleWorker=null,onConnectionChanged=()=>{},verifyContext=contextFor,resolveOwners=eligibleOwners,refreshBoard=async()=>{}}=deps;
+  const {service,guildId,tracker=null,connections=null,records=null,prices=null,distributions=null,schedules=null,scheduleWorker=null,onConnectionChanged=()=>{},verifyContext=contextFor,resolveOwners=eligibleOwners,refreshBoard=async()=>{},errorLog=null}=deps;
   const scheduleUI=schedules?createScheduleInteractions({schedules,resolveOwners}):null;
   const privatePanels=new Map<string,{id: string; expiresAt: number; remove: ()=>Promise<unknown>}>();
   const priceMap=(gid: string)=>prices?.all(gid).prices??{};
@@ -75,7 +78,7 @@ export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<un
   async function refreshCard(i,record) {
     if(!record.messageId||!i.channel?.messages?.fetch) return;
     try {const message=await i.channel.messages.fetch(record.messageId);await message.edit({...view.distCard(record),allowedMentions:{parse:[]}});}
-    catch {console.warn('[dist-card] refresh-failed');}
+    catch(error) {report('dist-card',error,{kind:'background',action:'mp:dist',guildId:i.guildId,threadId:i.channel?.id});}
   }
   const bossNotice=(record: BossRecord,what: string): Notice=>({owner:record.ownerId,name:record.characterName,what});
   // History shows one week at a time; by default the most recently saved week.
@@ -203,11 +206,33 @@ export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<un
     } catch { if(!i.responded) await i.respond([]).catch(()=>{}); }
     finally {clearTimeout(timer);}
   }
-  return async function handle(i) {
+  // /오류로그 is for server managers only and works in any channel; it never touches a boss room.
+  async function errorLogs(i) {
+    requireRule(i.inGuild()&&i.guildId===guildId,'설정한 디스코드 서버 안에서 사용해 주세요.','FORBIDDEN');
+    requireRule(i.memberPermissions?.has(PermissionFlagsBits.ManageGuild),'서버 관리 권한이 있는 사람만 오류 로그를 볼 수 있어요.','FORBIDDEN');
+    const log=need(errorLog,'오류 로그');
+    if(i.isButton()||i.isStringSelectMenu()) await i.deferUpdate();else await i.deferReply({flags:MessageFlags.Ephemeral});
+    const parts=i.isChatInputCommand()?['mp','errlog',i.options.getString('종류')??'all','0']:i.customId.split(':');
+    const kindOf=(v: string): ErrorKind|null=>v in ERROR_KINDS?v as ErrorKind:null;
+    let payload: View;
+    if(parts[1]==='errlogshow') {
+      const entry=log.get(guildId,Number(i.values[0]));
+      requireRule(entry,'오류 기록을 찾을 수 없어요. 30일이 지나 정리됐을 수 있어요.','NOT_FOUND');
+      payload=view.errorDetail(entry,parts[2]??'all',Number(parts[3])||0);
+    } else {
+      const kind=kindOf(parts[1]==='errlogkind'?i.values[0]:parts[2]);
+      payload=view.errorLogList(log.list({guildId,kind,page:Number(parts[3])||0}),kind,log.counts(guildId));
+    }
+    await i.editReply({...payload,allowedMentions:{parse:[]}});
+  }
+  // A short, non-identifying label for the log: "/파티 생성" or the first two parts of a button id.
+  const actionOf=(i): string|null=>i.isChatInputCommand?.()?`/${i.commandName}${(()=>{try {return ' '+i.options.getSubcommand();} catch {return '';}})()}`:i.customId?i.customId.split(':').slice(0,2).join(':'):null;
+  const handleOne=async function handle(i) {
     if(i.isAutocomplete()) return autocomplete(i);
     if(!i.isChatInputCommand()&&!i.isButton()&&!i.isStringSelectMenu()&&!i.isModalSubmit()&&!i.isUserSelectMenu?.()) return;
     let changed=false,notice: Notice|null=null,publicPost: View|null=null,publicRecordId: string|null=null,mentions: Mentions|null=null;
     try {
+      if((i.isChatInputCommand()&&i.commandName==='오류로그')||i.customId?.startsWith('mp:errlog')) return await errorLogs(i);
       if(i.customId?.startsWith('sc:')&&scheduleUI&&await scheduleUI.modal(i,quickContext(i))) return;
       // Opening a blank modal reveals no saved data. Recheck live membership on submit.
       if(i.isButton()&&['mp:apikey','mp:create'].includes(i.customId)) {
@@ -231,6 +256,9 @@ export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<un
       const privateSource=(i.isButton()||i.isStringSelectMenu()||i.isUserSelectMenu?.()||i.isModalSubmit())&&i.message?.flags?.has(MessageFlags.Ephemeral);
       if(privateSource) await i.deferUpdate();
       else await i.deferReply({flags:MessageFlags.Ephemeral});
+      // Discord marks an interaction failed when the first reply takes over 3 seconds.
+      const ack=Date.now()-(i.createdTimestamp??Date.now());
+      if(ack>=ACK_WARN_MS) report('interaction-ack',new Error(`첫 응답까지 ${ack}ms`),{kind:'slow',action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id,durationMs:ack});
       const ctx=await verifyContext(i,guildId),rid=i.id;
       let payload;
       if((i.isChatInputCommand()&&i.commandName==='일정')||i.customId?.startsWith('sc:')) {
@@ -446,27 +474,35 @@ export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<un
         await i.deleteReply();
       } else await respond(i,payload,privateSource);
       // Tell people whose characters were just put in a party.
-      if(mentions) await i.followUp({content:mentions.content,allowedMentions:{users:mentions.users,parse:[]}}).catch(()=>console.warn('[member-notice] send-failed'));
+      if(mentions) await i.followUp({content:mentions.content,allowedMentions:{users:mentions.users,parse:[]}}).catch(error=>report('member-notice',error,{kind:'background',action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id}));
       if(publicPost) {
         const sent=await i.followUp({...publicPost,allowedMentions:{parse:[]}});
         if(publicRecordId&&sent?.id) distributions!.setMessage(ctx,publicRecordId,sent.id);
       }
-      if(notice&&notice.owner!==ctx.userId) await i.followUp({content:`<@${notice.owner}> <@${ctx.userId}>님이 **${view.safe(notice.name)}**의 ${notice.what}을 조회했어요.`,allowedMentions:{users:[notice.owner]}}).catch(()=>console.warn('[notice] send-failed'));
+      if(notice&&notice.owner!==ctx.userId) await i.followUp({content:`<@${notice.owner}> <@${ctx.userId}>님이 **${view.safe(notice.name)}**의 ${notice.what}을 조회했어요.`,allowedMentions:{users:[notice.owner]}}).catch(error=>report('notice',error,{kind:'background',action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id}));
       if(changed) {
         if(scheduleWorker)await scheduleWorker.refresh(ctx);
         try {await refreshBoard(i,ctx);} catch(error) {
-          console.warn('[board-refresh]',errorCode(error)??(error as Error).name);
+          report('board-refresh',error,{kind:'background',action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id});
           await i.followUp({content:'저장은 완료했지만 공용 관리판을 갱신하지 못했어요. 봇의 채널 권한을 확인하고 /보스방 시작을 다시 실행해 주세요.',flags:MessageFlags.Ephemeral,components:[view.home()],allowedMentions:{parse:[]}}).catch(()=>{});
         }
       }
     } catch(error) {
-      console.warn('[interaction]',errorCode(error)??(error as Error).name);
-      const payload={content:visibleError(error),embeds:[],components:[view.home()],allowedMentions:{parse:[]}};
-      try {if(i.deferred||i.replied) await respond(i,payload);else await i.reply({...payload,flags:MessageFlags.Ephemeral});} catch { console.warn('[reply] response-unavailable'); }
+      const logged=report('interaction',error,{action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id});
+      const payload={content:`${visibleError(error)}${logged&&!(error instanceof DomainError&&!/^(NEXON_|OPENAPI|KEY_)/.test(error.code))?`\n오류 번호 #${logged} · 서버 관리자는 /오류로그에서 확인할 수 있어요.`:''}`,embeds:[],components:[view.home()],allowedMentions:{parse:[]}};
+      try {if(i.deferred||i.replied) await respond(i,payload);else await i.reply({...payload,flags:MessageFlags.Ephemeral});} catch(replyError) { report('reply',replyError,{kind:'timeout',action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id}); }
       // Persisted mutations remain valid even if rendering or Discord delivery failed.
       if(changed) {
-        try {const ctx=await verifyContext(i,guildId);await refreshBoard(i,ctx);} catch {console.warn('[board-refresh] retry-later');}
+        try {const ctx=await verifyContext(i,guildId);await refreshBoard(i,ctx);} catch(retryError) {report('board-refresh',retryError,{kind:'background',action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id});}
       }
+    }
+  };
+  return async function handle(i) {
+    const start=Date.now();
+    try {return await handleOne(i);}
+    finally {
+      const total=Date.now()-start;
+      if(total>=SLOW_MS) report('interaction-slow',new Error(`처리에 ${total}ms`),{kind:'slow',action:actionOf(i),guildId:i.guildId,threadId:i.channel?.id,durationMs:total});
     }
   };
 }

@@ -4,6 +4,7 @@ import { isParticipant } from './access.ts';
 import type { ScheduleService, Schedule } from './schedule.ts';
 import type { Ctx, Db } from './types.ts';
 import { errorCode } from './errors.ts';
+import { report } from './error-log.ts';
 
 type Channel=any;
 
@@ -22,12 +23,12 @@ export class ScheduleWorker {
     // A process may have died after Discord accepted a send. Do not blindly duplicate it.
     this.db.prepare("UPDATE schedule_jobs SET state='unknown',error='전송 중 봇이 재시작되어 결과를 확인할 수 없어요.' WHERE state='running'").run();
   }
-  async start(): Promise<void> {await this.tick();if(!this.stopped){this.timer=setInterval(()=>void this.tick().catch(()=>console.warn('[schedule] sweep-failed')),15_000);this.timer.unref();}}
+  async start(): Promise<void> {await this.tick();if(!this.stopped){this.timer=setInterval(()=>void this.tick().catch(e=>report('schedule',e,{kind:'background'})),15_000);this.timer.unref();}}
   async stop(): Promise<void> {this.stopped=true;clearInterval(this.timer);await this.running;}
   async tick(): Promise<void> {
     if(this.stopped)return;
     if(this.running){await this.running;return;}
-    this.running=(async()=>{for(const ctx of this.book.scopes()){if(this.guildId&&ctx.guildId!==this.guildId)continue;try{await this._scope(ctx);}catch(e){console.warn('[schedule]',errorCode(e)??(e as Error).name);}}})();
+    this.running=(async()=>{for(const ctx of this.book.scopes()){if(this.guildId&&ctx.guildId!==this.guildId)continue;try{await this._scope(ctx);}catch(e){report('schedule',e,{kind:'background',guildId:ctx.guildId,threadId:ctx.threadId});}}})();
     try{await this.running;}finally{this.running=null;}
   }
   async refresh(_ctx?: Ctx): Promise<void> {await this.tick();}
@@ -47,7 +48,7 @@ export class ScheduleWorker {
     for(const {id} of dirty) {
       const s=this.book.get(ctx,id);
       try{const message=await channel.messages.fetch(s.messageId);await message.edit(scheduleCard(s,this.book));this.book.markMessage(ctx,s.id,s.messageId??null,s.revision);}
-      catch(e){if(errorCode(e)===10008)this.book.markMessage(ctx,s.id,null,s.revision);else console.warn('[schedule-card]',errorCode(e)??(e as Error).name);}
+      catch(e){if(errorCode(e)===10008)this.book.markMessage(ctx,s.id,null,s.revision);else report('schedule-card',e,{kind:'background',guildId:ctx.guildId,threadId:ctx.threadId});}
     }
     for(const job of jobs) {
       let s=this.book.get(ctx,job.schedule_id);
@@ -92,9 +93,9 @@ export class ScheduleWorker {
       } catch(e) {
         const status=(e as {status?: number}).status,known=Number.isInteger(status)&&status!>=400&&status!<500;
         this.db.prepare('UPDATE schedule_jobs SET state=?,error=? WHERE id=?').run(known?'failed':'unknown',known?'발송 권한·채널 상태를 확인해 주세요.':'전송 결과를 확인하지 못했어요. 중복 전송을 막기 위해 자동 재전송하지 않아요.',job.id);
-        console.warn('[schedule-send]',errorCode(e)??(e as Error).name);
+        report('schedule-send',e,{kind:'background',action:`job:${job.kind}`,guildId:ctx.guildId,threadId:ctx.threadId});
       }
     }
-    await this.onUpdate(ctx,channel).catch(()=>console.warn('[schedule-board] refresh-failed'));
+    await this.onUpdate(ctx,channel).catch(e=>report('schedule-board',e,{kind:'background',guildId:ctx.guildId,threadId:ctx.threadId}));
   }
 }
