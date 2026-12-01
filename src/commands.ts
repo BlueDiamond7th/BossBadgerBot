@@ -1,4 +1,5 @@
-import { SlashCommandBuilder, InteractionContextType, ApplicationIntegrationType } from 'discord.js';
+import { SlashCommandBuilder, InteractionContextType, ApplicationIntegrationType, PermissionFlagsBits } from 'discord.js';
+import { ERROR_KINDS } from './error-log.ts';
 import { BOSSES, DIFFICULTIES } from './catalog.ts';
 
 const root=(name,description)=>new SlashCommandBuilder().setName(name).setDescription(description).setContexts(InteractionContextType.Guild).setIntegrationTypes(ApplicationIntegrationType.GuildInstall);
@@ -57,6 +58,10 @@ export const commands=[
       .addStringOption(o=>o.setName('가격').setDescription('예: 4억 6500만 또는 465000000').setRequired(true).setMaxLength(30))),
   root('분배','파티 분배금을 계산하고 기록해요')
     .addSubcommand(s=>partyOption(s.setName('시작').setDescription('분배할 아이템이 있는지 묻고 분배금을 계산해요')))
-    .addSubcommand(s=>partyOption(s.setName('목록').setDescription('파티의 분배 기록을 봐요')))
+    .addSubcommand(s=>partyOption(s.setName('목록').setDescription('파티의 분배 기록을 봐요'))),
+  // Hidden from members without 서버 관리; the handler checks the permission again.
+  root('오류로그','봇 오류·시간 초과·외부 API 실패 기록을 봐요 (서버 관리자 전용)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o=>o.setName('종류').setDescription('보고 싶은 종류').addChoices({name:'전체',value:'all'},...Object.entries(ERROR_KINDS).map(([value,name])=>({name,value})))),
 ];
 export const commandJSON=()=>commands.map(command=>command.toJSON());

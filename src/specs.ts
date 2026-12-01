@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { requireRule, errorCode } from './errors.ts';
+import { report } from './error-log.ts';
 import { kstDay } from './nexon.ts';
 import type { Collected, NexonClient } from './nexon.ts';
 import type { Repository } from './repository.ts';
@@ -206,7 +207,7 @@ export class SpecTracker {
         if(this.stopped)return;
         if(kind==='spec'&&!result.cached)await onUpdate(ctx);
       } catch(error) {
-        console.warn('[spec-sync]',errorCode(error)??'FAILED');
+        report(`${kind}-sync`,error,{action:kind,guildId:ctx.guildId,threadId:ctx.threadId});
         if(!this.connections&&['NEXON_BUDGET','NEXON_CONFIG','OPENAPI00005','OPENAPI00007'].includes(String(errorCode(error))))return;
       }
     }

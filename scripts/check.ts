@@ -5,7 +5,7 @@ import { loadConfig } from '../src/config.ts';
 import type { Schedule } from '../src/schedule.ts';
 import { scheduleInputModal, scheduleEditModal, scheduleReasonModal, scheduleList } from '../src/schedule-views.ts';
 const data=commandJSON();
-if(data.length!==7) throw new Error('명령어 정의를 확인해 주세요.');
+if(data.length!==8) throw new Error('명령어 정의를 확인해 주세요.');
 board({version:1,characters:[],parties:[],boardMessageId:null}).embeds!.forEach(e=>e.toJSON());
 creationModal().toJSON();registrationModal().toJSON();distModal('mp:modal:dist:x:1').toJSON();calcModal().toJSON();distAddModal('x').toJSON();
 priceTable({prices:DEFAULT_CRYSTAL_PRICES,overrides:new Set()}).embeds!.forEach(e=>e.toJSON());
