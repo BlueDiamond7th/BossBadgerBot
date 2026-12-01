@@ -1,5 +1,6 @@
 import { createCipheriv,createDecipheriv,createHmac,randomBytes,randomUUID } from 'node:crypto';
 import { requireRule,DomainError,errorCode } from './errors.ts';
+import { report } from './error-log.ts';
 import { NexonClient,kstDay } from './nexon.ts';
 import type { AccountCharacter, Gate, NexonOptions } from './nexon.ts';
 import type { Repository } from './repository.ts';
@@ -272,7 +273,7 @@ export class PersonalConnections {
     for(const row of this.repo.db.prepare('SELECT guild_id,thread_id,user_id FROM personal_connections WHERE guild_id=?').all(guildId) as Row[]) {
       if(this.stopped) return;
       const ctx={guildId:row.guild_id,threadId:row.thread_id,userId:row.user_id};
-      try {if(await canCollect(ctx)) {const result=await this.refresh(ctx,{automatic:true});if(!result.cached&&!this.stopped)await onUpdate(ctx);}} catch(error) {console.warn('[account-sync]',errorCode(error)??'FAILED');}
+      try {if(await canCollect(ctx)) {const result=await this.refresh(ctx,{automatic:true});if(!result.cached&&!this.stopped)await onUpdate(ctx);}} catch(error) {report('account-sync',error,{guildId:ctx.guildId,threadId:ctx.threadId});}
     }
   }
   close(): void {this.stopped=true;for(const api of this.pending.values())api.close?.();this.pending.clear();for(const api of this.clients.values())api.close?.();this.clients.clear();this.selections.clear();}

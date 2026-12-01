@@ -6,6 +6,7 @@ import { createBoardRefresher } from './board.ts';
 import { loadConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { errorCode } from './errors.ts';
+import { ErrorLog, setErrorSink, report } from './error-log.ts';
 import { PersonalConnections } from './connections.ts';
 import { SpecTracker } from './specs.ts';
 import { BossRecords } from './records.ts';
@@ -28,14 +29,18 @@ const heartbeat=healthFile?setInterval(()=>{
   else rmSync(healthFile,{force:true});
 },5000):null;
 heartbeat?.unref();
+// Failures from here on are kept for /오류로그 (30 days, at most 2,000 rows).
+const errorLog=new ErrorLog(repository);setErrorSink(errorLog);
+// Monitor only: Node still crashes on an uncaught error as before, but the cause is stored first.
+process.on('uncaughtExceptionMonitor',error=>report('process',error));
 const schedules=new ScheduleService({repository,service});
 const refreshBoard=createBoardRefresher(service,schedules);
 // Receipt and delivery-job tables grow with every click; prune them at start and then hourly.
 function pruneStorage() {
   try {
-    const receipts=repository.pruneReceipts(),schedule=schedules.pruneHistory();
-    if(receipts||schedule.receipts||schedule.jobs) console.log(`[storage] 정리: 요청 기록 ${receipts+schedule.receipts}건, 알림 작업 ${schedule.jobs}건`);
-  } catch(error) {console.warn('[storage]',errorCode(error)??(error as Error).name);}
+    const receipts=repository.pruneReceipts(),schedule=schedules.pruneHistory(),errors=errorLog.prune();
+    if(receipts||schedule.receipts||schedule.jobs||errors) console.log(`[storage] 정리: 요청 기록 ${receipts+schedule.receipts}건, 알림 작업 ${schedule.jobs}건, 오류 로그 ${errors}건`);
+  } catch(error) {report('storage',error,{kind:'background'});}
 }
 pruneStorage();
 const storageTimer=setInterval(pruneStorage,3600_000);storageTimer.unref();
@@ -44,7 +49,7 @@ const connections=new PersonalConnections({repository,service,encryptionKey:conf
 const tracker=new SpecTracker({repository,service,connections});
 const records=new BossRecords({repository,service,tracker,connections});
 const prices=new PriceBook(repository),distributions=new DistributionBook({repository,service});
-const handle=createHandler({service,guildId:config.guildId,tracker,connections,records,prices,distributions,schedules,scheduleWorker,onConnectionChanged:()=>collectSpecs(),refreshBoard});
+const handle=createHandler({service,guildId:config.guildId,tracker,connections,records,prices,distributions,schedules,scheduleWorker,onConnectionChanged:()=>collectSpecs(),refreshBoard,errorLog});
 let specTimer: NodeJS.Timeout|undefined,sweepTask: Promise<void>|null=null;
 function collectSpecs() {
   if(stopping||sweepTask||!client.isReady()) return;
@@ -58,17 +63,17 @@ function collectSpecs() {
     await refreshBoard({channel,id:`spec-${randomUUID()}`},ctx);
   }};
   sweepTask=(async()=>{await connections.sweep(options);if(!stopping)await tracker.sweep(options);})()
-    .catch(()=>console.warn('[spec-sync] FAILED')).finally(()=>{sweepTask=null;});
+    .catch(error=>{report('spec-sync',error,{kind:'background'});}).finally(()=>{sweepTask=null;});
 }
 client.once(Events.ClientReady,ready=>{
   if(ready.application.id!==config.applicationId) {console.error('DISCORD_TOKEN과 DISCORD_APPLICATION_ID가 같은 앱의 값인지 확인해 주세요.');client.destroy();repository.close();process.exitCode=1;return;}
   console.log('봇 연결 완료. 스레드에서 /보스방 시작을 실행하세요.');
   collectSpecs();specTimer=setInterval(collectSpecs,3600_000);specTimer.unref();
-  void scheduleWorker.start().catch(()=>console.warn('[schedule] start-failed'));
+  void scheduleWorker.start().catch(error=>report('schedule',error,{kind:'background',action:'start'}));
   ready.user.setActivity('/보스방 시작',{type:ActivityType.Listening});
 });
-client.on(Events.InteractionCreate,interaction=>{void handle(interaction).catch(error=>console.error('[handler]',errorCode(error)??error.name));});
-client.on(Events.Error,error=>console.error('[discord]',errorCode(error)??error.name));
+client.on(Events.InteractionCreate,interaction=>{void handle(interaction).catch(error=>report('handler',error,{guildId:interaction.guildId,threadId:interaction.channelId}));});
+client.on(Events.Error,error=>report('discord',error,{kind:'background'}));
 let stopping=false;
 async function stop() {if(stopping)return;stopping=true;clearInterval(heartbeat??undefined);clearInterval(specTimer);clearInterval(storageTimer);connections.close();await scheduleWorker.stop();await tracker.stop();await sweepTask;if(healthFile)rmSync(healthFile,{force:true});await client.destroy();repository.close();}
 process.once('SIGINT',()=>void stop());process.once('SIGTERM',()=>void stop());
