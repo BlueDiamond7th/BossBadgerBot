@@ -1,30 +1,16 @@
-import { requireRule } from './errors.ts';
-import { kstDay } from './nexon.ts';
-import { fromScheduler, priceKey, bossById, partyLimit } from './catalog.ts';
+import { requireRule } from '../core/errors.ts';
+import { kstDay, weekStart, addDays } from '../core/time.ts';
+import { fromScheduler } from '../core/catalog.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Repository } from './repository.ts';
-import type { PartyService } from './service.ts';
-import type { SpecTracker } from './specs.ts';
+import type { PartyService } from './party-service.ts';
+import type { SpecTracker } from './spec-tracker.ts';
 import type { PersonalConnections } from './connections.ts';
-import type { Character, Clock, Ctx, Prices, Row } from './types.ts';
+import type { Character, Clock, Ctx, Row } from '../core/types.ts';
+import type { Period, ClearedBoss, BossRecord, SavedWeek, WeekOption } from '../core/boss-record.ts';
+import { entryLimit } from '../core/boss-record.ts';
 
-export type Period='current'|'last';
-export interface ClearedBoss { name: string; bossId: string|null; difficulty: string; monthly: boolean; partySize?: number }
-export interface BossRecord {
-  characterId: string; characterName: string; ownerId: string; period: Period|null; week: string; day: string;
-  collectedAt: number; final: boolean; clearCount: number|null; clearLimit: number|null; cleared: ClearedBoss[];
-}
-/** A saved week in boss_history. `rev` counts party-size edits for optimistic locking. */
-export interface SavedWeek { week: string; savedBy: string; savedAt: number; rev?: number; day: string; collectedAt: number; final: boolean; clearCount: number|null; clearLimit: number|null; cleared: ClearedBoss[]; characterId: string }
-export interface WeekOption { week: string; saved: boolean; period: Period|null; data?: SavedWeek }
 
-const DAY=86400_000;
-// MapleStory weekly bosses reset on Thursday 00:00 KST. Returns that Thursday as YYYY-MM-DD.
-export function weekStart(time: number): string {
-  const kst=new Date(time+9*3600_000),since=(kst.getUTCDay()-4+7)%7;
-  return new Date(Date.UTC(kst.getUTCFullYear(),kst.getUTCMonth(),kst.getUTCDate())-since*DAY).toISOString().slice(0,10);
-}
-export const addDays=(day: string,n: number): string=>new Date(Date.parse(`${day}T00:00:00Z`)+n*DAY).toISOString().slice(0,10);
 const weekOfDay=(day: string)=>weekStart(Date.parse(`${day}T00:00:00+09:00`));
 
 // Boss records reuse the scheduler snapshots that PersonalConnections/SpecTracker already collect.
@@ -172,11 +158,3 @@ function toRecord(character: Character,period: Period|null,row: Row): BossRecord
   };
 }
 const entryKey=(b: ClearedBoss)=>`${b.bossId??b.name}|${b.difficulty}`;
-// Unknown bosses (not in the catalog) can still be split up to 6.
-export const entryLimit=(b: Pick<ClearedBoss,'bossId'|'difficulty'>): number=>{const boss=b.bossId&&bossById(b.bossId);return boss?partyLimit(boss,b.difficulty):6;};
-export const entryPrice=(b: Pick<ClearedBoss,'bossId'|'difficulty'>,prices: Prices): number=>b.bossId?prices[priceKey(b.bossId,b.difficulty)]??0:0;
-// One clear's crystal share: price divided by the chosen party size (1 when not chosen).
-export const entryShare=(b: Pick<ClearedBoss,'bossId'|'difficulty'|'partySize'>,prices: Prices): number=>Math.floor(entryPrice(b,prices)/(b.partySize??1));
-export function clearedValue(cleared: ClearedBoss[],prices: Prices): number {
-  return cleared.reduce((sum,b)=>sum+entryShare(b,prices),0);
-}

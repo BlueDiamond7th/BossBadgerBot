@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bossBadge, ansiBlock, ansiChunks, priceTable } from '../src/views.ts';
-import { DEFAULT_CRYSTAL_PRICES } from '../src/catalog.ts';
+import { bossBadge, ansiBlock, ansiChunks } from '../src/discord/views/common.ts';
+import { priceTable } from '../src/discord/views/price.ts';
+import { DEFAULT_CRYSTAL_PRICES } from '../src/core/catalog.ts';
 
 const E='\u001b[';
 test('difficulty badges use the requested ANSI colours and line up boss names',()=>{

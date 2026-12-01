@@ -63,3 +63,8 @@ export interface Db {
   exec(sql: string): void;
   prepare(sql: string): { get(...params: any[]): any; all(...params: any[]): any[]; run(...params: any[]): {changes: number|bigint; lastInsertRowid: number|bigint} };
 }
+
+/** One spec snapshot as collected from the Nexon API (equipment keyed by slot, skills by grade). */
+export type SpecData={level: number; combatPower: string; equipment: Record<string,Record<string,any>>; skills: Record<string,Record<string,number>>; unavailable: string[]; preset: number|null};
+/** Latest stored level and combat power for list views. */
+export interface CharacterStats { power: string|null; level: number|null }

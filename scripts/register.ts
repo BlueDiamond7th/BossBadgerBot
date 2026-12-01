@@ -1,8 +1,8 @@
 import { REST, Routes } from 'discord.js';
-import { commandJSON } from '../src/commands.ts';
+import { commandJSON } from '../src/discord/commands.ts';
 import { loadConfig } from '../src/config.ts';
 import type { Config } from '../src/config.ts';
-import { inviteUrl, registrationFailure } from '../src/registration.ts';
+import { inviteUrl, registrationFailure } from '../src/discord/registration.ts';
 
 let config: Config;
 try {

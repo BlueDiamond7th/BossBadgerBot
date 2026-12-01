@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { requireRule } from './errors.ts';
-import { requireEditable } from './access.ts';
+import { requireRule } from '../core/errors.ts';
+import { requireEditable } from './party-service.ts';
+import { parseScheduleTime } from '../core/time.ts';
 import type { Repository } from './repository.ts';
-import type { PartyService } from './service.ts';
-import type { Clock, Ctx, Db, Party, PartyBoss } from './types.ts';
+import type { PartyService } from './party-service.ts';
+import type { Clock, Ctx, Db, Party, PartyBoss } from '../core/types.ts';
 
 export type ScheduleStatus='poll'|'confirmed'|'review'|'cancelled'|'elapsed';
 export type ResponseState='yes'|'no'|'maybe'|'regular'|'recheck';
@@ -36,21 +37,6 @@ const DAY=86400_000,WEEK=7*DAY,KST=9*3600_000;
 // Discord retries an interaction within minutes, so request receipts only need to outlive that.
 // Delivery jobs stay a while after their run ends so recent failures can still be reviewed.
 export const RECEIPT_TTL=7*DAY,JOB_TTL=30*DAY;
-export const scheduleDate=(at: number): string=>new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false});
-export function parseScheduleTime(input: unknown,now=Date.now()): number {
-  const s=String(input??'').trim(),today=new Date(now+KST).toISOString().slice(0,10);
-  const m=s.match(/^(?:(\d{4}-\d{2}-\d{2})|(오늘|내일)|([일월화수목금토])(?:요일)?)\s+(\d{1,2}):(\d{2})$/);
-  requireRule(m,'시간은 오늘 22:00, 토 21:30 또는 2026-11-21 22:00처럼 입력해 주세요.');
-  const hour=Number(m[4]),minute=Number(m[5]);requireRule(hour<24&&minute<60,'시각은 00:00~23:59로 입력해 주세요.');
-  let day=m[1]??today;
-  if(m[2]==='내일') day=new Date(Date.parse(`${today}T00:00:00Z`)+DAY).toISOString().slice(0,10);
-  let at=Date.parse(`${day}T${String(hour).padStart(2,'0')}:${m[5]}:00+09:00`);
-  requireRule(Number.isFinite(at)&&new Date(at+KST).toISOString().slice(0,10)===day,'실제 존재하는 날짜를 입력해 주세요.');
-  if(m[3]) {at+=('일월화수목금토'.indexOf(m[3])-new Date(now+KST).getUTCDay()+7)%7*DAY;if(at<=now) at+=WEEK;}
-  requireRule(at>now,'이미 지난 시간이에요. 앞으로 출발할 시간을 입력해 주세요.');
-  requireRule(at<=now+90*DAY,'일정은 앞으로 90일 이내로 등록해 주세요.');
-  return at;
-}
 const short=(v: unknown,max=200): string=>String(v??'').trim().slice(0,max);
 const terminal=(s: Schedule)=>['cancelled','elapsed'].includes(s.status);
 const same=(a: unknown,b: unknown)=>JSON.stringify(a)===JSON.stringify(b);

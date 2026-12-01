@@ -1,12 +1,12 @@
 import test from 'node:test';
+import { KeyVault, PersonalConnections } from '../src/store/connections.ts';
 import assert from 'node:assert/strict';
-import { KeyVault,PersonalConnections } from '../src/connections.ts';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
-import { SpecTracker } from '../src/specs.ts';
-import { NexonClient } from '../src/nexon.ts';
-import { createHandler } from '../src/interactions.ts';
-import * as views from '../src/views.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService } from '../src/store/party-service.ts';
+import { SpecTracker } from '../src/store/spec-tracker.ts';
+import { NexonClient } from '../src/nexon/client.ts';
+import { createHandler } from '../src/discord/handler.ts';
+import * as views from '../src/discord/views/index.ts';
 
 const ctx={guildId:'g',threadId:'t',userId:'u',eligibleOwnerIds:new Set(['u'])};
 const key='test-personal-api-key-for-tests-only';

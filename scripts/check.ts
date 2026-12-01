@@ -1,9 +1,13 @@
-import { commandJSON } from '../src/commands.ts';
-import { board, creationModal, registrationModal, distModal, priceTable, calcModal, distAddModal } from '../src/views.ts';
-import { DEFAULT_CRYSTAL_PRICES } from '../src/catalog.ts';
+import { commandJSON } from '../src/discord/commands.ts';
+import { board } from '../src/discord/views/board.ts';
+import { creationModal } from '../src/discord/views/party.ts';
+import { registrationModal } from '../src/discord/views/connection.ts';
+import { distModal, calcModal, distAddModal } from '../src/discord/views/distribution.ts';
+import { priceTable } from '../src/discord/views/price.ts';
+import { DEFAULT_CRYSTAL_PRICES } from '../src/core/catalog.ts';
 import { loadConfig } from '../src/config.ts';
-import type { Schedule } from '../src/schedule.ts';
-import { scheduleInputModal, scheduleEditModal, scheduleReasonModal, scheduleList } from '../src/schedule-views.ts';
+import type { Schedule } from '../src/store/schedules.ts';
+import { scheduleInputModal, scheduleEditModal, scheduleReasonModal, scheduleList } from '../src/discord/views/schedule.ts';
 const data=commandJSON();
 if(data.length!==8) throw new Error('명령어 정의를 확인해 주세요.');
 board({version:1,characters:[],parties:[],boardMessageId:null}).embeds!.forEach(e=>e.toJSON());

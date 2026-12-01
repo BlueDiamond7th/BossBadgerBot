@@ -1,6 +1,6 @@
 import { PermissionFlagsBits, ChannelType } from 'discord.js';
-import { requireRule, DomainError, discordCode } from './errors.ts';
-import type { Ctx, Party } from './types.ts';
+import { requireRule, DomainError, discordCode } from '../core/errors.ts';
+import type { Ctx } from '../core/types.ts';
 
 const missingMember=(error: unknown)=>{const {status,code}=discordCode(error);return status===404||code===10007||code===10013;};
 export async function isThreadMember(channel,userId: string): Promise<boolean> {
@@ -30,10 +30,5 @@ export async function eligibleOwners(channel,ids: Iterable<string>): Promise<Set
     await Promise.all(users.slice(offset,offset+4).map(async id=>{if(await isParticipant(channel,id)) result.add(id);}));
   }
   return result;
-}
-export function requireEditable(ctx: Ctx,p: Party,version: number|null=null): Party {
-  requireRule(p.creatorId===ctx.userId||ctx.isManager,'파티 생성자 또는 해당 채널/스레드 관리 권한이 있는 사람만 편집할 수 있어요.','FORBIDDEN');
-  if(version!==null) requireRule(p.version===version,'파티가 변경됐어요. 파티 정보를 다시 열어 주세요.','STALE');
-  return p;
 }
 export const visibleError=(error: unknown): string=>error instanceof DomainError?error.message:'디스코드 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요. 저장된 내용은 다시 조회할 수 있어요.';

@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { requireRule } from './errors.ts';
-import type { Ctx, WorkspaceState } from './types.ts';
+import { requireRule } from '../core/errors.ts';
+import type { Ctx, WorkspaceState } from '../core/types.ts';
 
 type Row=Record<string,any>;
 

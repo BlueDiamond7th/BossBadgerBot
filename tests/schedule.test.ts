@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Repository } from '../src/repository.ts';
-import { PartyService } from '../src/service.ts';
-import { ScheduleService, parseScheduleTime } from '../src/schedule.ts';
-import { ScheduleWorker } from '../src/schedule-worker.ts';
-import { createHandler } from '../src/interactions.ts';
-import * as ui from '../src/schedule-views.ts';
+import { Repository } from '../src/store/repository.ts';
+import { PartyService } from '../src/store/party-service.ts';
+import { ScheduleService } from '../src/store/schedules.ts';
+import { parseScheduleTime } from '../src/core/time.ts';
+import { ScheduleWorker } from '../src/jobs/schedule-worker.ts';
+import { createHandler } from '../src/discord/handler.ts';
+import * as ui from '../src/discord/views/schedule.ts';
 import { MessageFlags } from 'discord.js';
 const DAY=86400_000,WEEK=7*DAY,START=Date.parse('2026-11-14T03:00:00Z');
 const ctx=(userId='u1',threadId='t')=>({guildId:'g',threadId,userId,isManager:false,eligibleOwnerIds:new Set(['u1','u2','u3'])});

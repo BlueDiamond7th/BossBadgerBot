@@ -1,5 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { DomainError, requireRule, errorCode } from './errors.ts';
+import { DomainError, requireRule, errorCode } from '../core/errors.ts';
+
+import type { SpecData } from '../core/types.ts';
 
 type Body=Record<string,any>;
 export interface Gate { tail: Promise<unknown> }
@@ -9,9 +11,8 @@ export interface NexonOptions { apiKey: string; fetchImpl?: FetchLike; reserve?:
 export interface AccountCharacter { ocid: string; name: string; world: string; job: string; level: number }
 export interface SchedulerBoss { name: string; difficulty: string; cycle: string; complete: boolean|null; registered: boolean|null }
 export interface SchedulerData { date: string; daily: Body[]|null; weekly: Body[]|null; bosses: SchedulerBoss[]|null; weeklyBossCount: number|null; weeklyBossLimit: number|null }
-export interface Collected { ocid: string; profile: {name: string; world: string; job: string}; data: {level: number; combatPower: string; equipment: Record<string,Body>; skills: Record<string,Record<string,number>>; unavailable: string[]; preset: number|null} }
+export interface Collected { ocid: string; profile: {name: string; world: string; job: string}; data: SpecData }
 
-export const kstDay=(time=Date.now()): string=>new Date(time+9*3600_000).toISOString().slice(0,10);
 export class NexonClient {
   apiKey: string;
   fetch: FetchLike;

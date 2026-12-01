@@ -1,9 +1,9 @@
 // Error log: unexpected exceptions, Discord timeouts, external API failures and background job
 // failures are stored for /오류로그. User mistakes (DomainError such as "이미 등록된 캐릭터") are not.
 // Nothing user-identifying is stored: no user id, no typed input. Long token-like strings are masked.
-import { DomainError, discordCode } from './errors.ts';
-import type { Repository } from './repository.ts';
-import type { Clock, Db } from './types.ts';
+import { DomainError, discordCode } from '../core/errors.ts';
+import type { Repository } from '../store/repository.ts';
+import type { Clock, Db } from '../core/types.ts';
 
 export type ErrorKind='error'|'timeout'|'external'|'background'|'slow';
 export const ERROR_KINDS: Record<ErrorKind,string>={error:'오류',timeout:'시간 초과',external:'외부 API',background:'백그라운드',slow:'지연'};

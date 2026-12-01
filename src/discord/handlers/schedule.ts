@@ -1,6 +1,6 @@
-import { requireRule } from './errors.ts';
-import { requireEditable } from './access.ts';
-import * as ui from './schedule-views.ts';
+import { requireRule } from '../../core/errors.ts';
+import { requireEditable } from '../../store/party-service.ts';
+import * as ui from '../views/schedule.ts';
 
 export function createScheduleInteractions({schedules,resolveOwners}) {
   const book=schedules;

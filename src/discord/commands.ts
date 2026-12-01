@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, InteractionContextType, ApplicationIntegrationType, PermissionFlagsBits } from 'discord.js';
-import { ERROR_KINDS } from './error-log.ts';
-import { BOSSES, DIFFICULTIES } from './catalog.ts';
+import { ERROR_KINDS } from '../ops/error-log.ts';
+import { BOSSES, DIFFICULTIES } from '../core/catalog.ts';
 
 const root=(name,description)=>new SlashCommandBuilder().setName(name).setDescription(description).setContexts(InteractionContextType.Guild).setIntegrationTypes(ApplicationIntegrationType.GuildInstall);
 const partyOption=s=>s.addStringOption(o=>o.setName('파티').setDescription('현재 스레드의 파티').setRequired(true).setAutocomplete(true));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inviteUrl, registrationFailure } from '../src/registration.ts';
+import { inviteUrl, registrationFailure } from '../src/discord/registration.ts';
 
 test('invite contains guild authorization scopes without a credential',()=>{
   const url=new URL(inviteUrl({applicationId:'123456789012345678',guildId:'223456789012345678',token:'SECRET'}));
