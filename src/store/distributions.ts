@@ -27,6 +27,9 @@ export interface Distribution {
   createdBy: string; createdAt: number; updatedAt: number; edits: number;
 }
 export interface DistributionChanges { item?: string|null; price?: number|string|null; memberCount?: number|string|null; mvp?: boolean|null; ratios?: number[]|null }
+// The named distributor and the person who registered the record may change it.
+export const canEdit=(record: Pick<Distribution,'sellerId'|'createdBy'>,userId: string)=>record.sellerId===userId||record.createdBy===userId;
+export const EDIT_RULE='분배자 또는 기록을 등록한 사람만 수정할 수 있어요.';
 export class DistributionBook {
   db: DatabaseSync;
   service: PartyService;
@@ -86,7 +89,7 @@ export class DistributionBook {
   // Only the seller can change item, price, member count or the MVP discount; each change is logged.
   update(ctx: Ctx,id: string,changes: DistributionChanges): Distribution {
     const before=this.get(ctx,id);
-    requireRule(before.sellerId===ctx.userId,'판매자로 지정된 사람만 수정할 수 있어요.','FORBIDDEN');
+    requireRule(canEdit(before,ctx.userId),EDIT_RULE,'FORBIDDEN');
     const memberCount=changes.memberCount!=null?parseMembers(changes.memberCount):before.memberCount;
     // A new head count resets everyone to ratio 1 unless new ratios are given.
     const ratios=changes.ratios??(memberCount===before.memberCount?before.ratios:equalRatios(memberCount));

@@ -21,7 +21,7 @@ export async function contextFor(interaction,guildId: string): Promise<Ctx> {
   requireRule(supportedChannel(channel),'일반 텍스트 채널 또는 스레드에서 사용해 주세요.','NOT_CHANNEL');
   requireRule(!channel.archived&&!channel.locked,'보관·잠금 해제한 스레드에서 사용해 주세요.','LOCKED');
   requireRule(await isParticipant(channel,interaction.user.id),'채널 보기·메시지 보내기 권한 또는 스레드 참가 상태를 확인해 주세요.','NOT_MEMBER');
-  return {guildId:interaction.guildId,threadId:channel.id,userId:interaction.user.id,isManager:interaction.memberPermissions?.has(channel.isThread()?PermissionFlagsBits.ManageThreads:PermissionFlagsBits.ManageChannels)??false};
+  return {guildId:interaction.guildId,threadId:channel.id,userId:interaction.user.id,isManager:interaction.memberPermissions?.has(channel.isThread()?PermissionFlagsBits.ManageThreads:PermissionFlagsBits.ManageChannels)??false,isServerManager:interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)??false};
 }
 export async function eligibleOwners(channel,ids: Iterable<string>): Promise<Set<string>> {
   const users=[...new Set(ids)],result=new Set<string>();

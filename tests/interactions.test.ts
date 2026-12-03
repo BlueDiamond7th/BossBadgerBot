@@ -114,7 +114,8 @@ test('long user-generated text and all public views remain valid Discord payload
   const characters=Array.from({length:40},(_,i)=>({id:`c${i}`,ownerId:`${i}`,active:true,name:'*'.repeat(30),world:'*'.repeat(30),job:'*'.repeat(30)}));
   const p: any={id:'f'.repeat(36),creatorId:'u1',name:'*'.repeat(60),characterIds:characters.map(c=>c.id),bosses:[],version:1234,archived:false},s: any={characters,parties:[p]};
   [views.board(s),views.roster(s),views.partyDetail(s,p,context,['*'.repeat(1000)]),views.memberPicker(s,p,0,true),views.bossPicker(p),views.difficultyPicker(p,'seren'),views.archiveConfirmation(p)].forEach(checkPayload);
-  views.registrationModal().toJSON();views.creationModal().toJSON();
+  views.registrationModal().toJSON();views.creationModal([{userId:'1',label:'*'.repeat(200),description:'*'.repeat(200)}]).toJSON();
+  views.bossAddModal(p,[{name:'*'.repeat(80),options:[{label:'하드 선택받은 세렌',value:'seren:하드'}]}]).toJSON();checkPayload(views.disbandConfirmation(p));
 });
 
 test('text channels check member access and use channel management permission',async()=>{

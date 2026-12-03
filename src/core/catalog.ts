@@ -22,6 +22,13 @@ export const BOSSES: Boss[] = [
   { id:'jupiter', name:'유피테르', difficulties:['노말','하드'], maxParty:3 },
   { id:'bellona', name:'벨로나', difficulties:['이지','노말','하드'], maxParty:3 },
 ];
+// Boss dropdown tiers (party boss modal), roughly by crystal price; every boss/difficulty is in exactly one.
+export const BOSS_TIERS: {name: string; keys: string[]}[]=[
+  {name:'검밑솔 (검마 포함)',keys:['lotus:노말','lotus:하드','damien:노말','damien:하드','slime:노말','slime:카오스','lucid:이지','lucid:노말','lucid:하드','will:이지','will:노말','will:하드','dusk:노말','dusk:카오스','jinhilla:노말','jinhilla:하드','darknell:노말','darknell:하드','blackmage:하드']},
+  {name:'익스 흉성 (~노멀 찬란한 흉성)',keys:['seren:노말','kalos:이지','adversary:이지','seren:하드','kaling:이지','bellona:이지','kalos:노말','adversary:노말','lotus:익스트림','star:노말']},
+  {name:'하드보스 (~하드 발드릭스)',keys:['kaling:노말','bellona:노말','limbo:노말','kalos:카오스','baldrix:노말','adversary:하드','jupiter:노말','kaling:하드','seren:익스트림','limbo:하드','star:하드','bellona:하드','baldrix:하드']},
+  {name:'익스트림 라인',keys:['kalos:익스트림','adversary:익스트림','kaling:익스트림','jupiter:하드','blackmage:익스트림','limbo:익스트림','baldrix:익스트림']},
+];
 export const bossById = (id: string): Boss|undefined => BOSSES.find(b=>b.id===id);
 export const partyLimit = (boss: Boss,difficulty: string): number => boss.partyLimits?.[difficulty] ?? boss.maxParty;
 export const DIFFICULTIES: readonly string[] = ['이지','노말','하드','카오스','익스트림'];

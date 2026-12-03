@@ -1,5 +1,6 @@
 import { MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { report } from '../ops/error-log.ts';
+import { canEdit, EDIT_RULE } from '../store/distributions.ts';
 import type { ErrorLog } from '../ops/error-log.ts';
 import { contextFor, supportedChannel, eligibleOwners } from './access.ts';
 import { requireRule } from '../core/errors.ts';
@@ -55,7 +56,7 @@ export function createKit(deps: HandlerDeps) {
   // Opening a modal must be the first response, so these checks use stored data only; submit rechecks membership.
   function quickContext(i) {
     requireRule(i.inGuild()&&i.guildId===guildId&&supportedChannel(i.channel),'설정한 서버의 일반 채널 또는 스레드에서 사용해 주세요.');
-    return {guildId:i.guildId,threadId:i.channel.id,userId:i.user.id,isManager:i.memberPermissions?.has(i.channel.isThread()?PermissionFlagsBits.ManageThreads:PermissionFlagsBits.ManageChannels)??false};
+    return {guildId:i.guildId,threadId:i.channel.id,userId:i.user.id,isManager:i.memberPermissions?.has(i.channel.isThread()?PermissionFlagsBits.ManageThreads:PermissionFlagsBits.ManageChannels)??false,isServerManager:i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)??false};
   }
   // Viewing another member's boss records notifies that member.
   // Shared by the creation form and /파티 생성: create, add what passes, list what was skipped.
@@ -75,7 +76,7 @@ export function createKit(deps: HandlerDeps) {
   // Ratio editing on a stored record is for its distributor only; the draft must match the head count.
   function sellerRecord(ctx,id,draft=null) {
     const record=need(distributions,'분배').get(ctx,id);
-    requireRule(record.sellerId===ctx.userId,'분배자로 지정된 사람만 분배수익을 조정할 수 있어요.','FORBIDDEN');
+    requireRule(canEdit(record,ctx.userId),EDIT_RULE,'FORBIDDEN');
     const ratios=draft===null?record.ratios:parseRatios(draft);
     requireRule(ratios.length===record.memberCount,'분배 인원이 바뀌었어요. 분배수익 조정을 다시 열어 주세요.','STALE');
     return {record,ratios};
@@ -91,6 +92,26 @@ export function createKit(deps: HandlerDeps) {
   function historyView(ctx: Ctx,id: string,{selected=undefined as string|null|undefined,notice=null as string|null,page=0}={}): View {
     const o=need(records,'보스 기록').weekOptions(ctx,id);
     return view.bossHistory(o,priceMap(ctx.guildId),{selected:selected===undefined?o.options.find(x=>x.saved)?.week??null:selected,canEdit:o.character.ownerId===ctx.userId,notice,page});
+  }
+  // Making a party (form, /파티 생성, 구성 복사) is for people who registered a character here.
+  function requireCharacterOwner(ctx: Ctx): void {
+    requireRule(service.snapshot(ctx).characters.some(c=>c.active&&c.ownerId===ctx.userId),'봇에 캐릭터를 등록한 사람만 파티를 만들 수 있어요. 먼저 내 API 키 연결로 캐릭터를 등록해 주세요.','NO_CHARACTER');
+  }
+  // Everyone with an active character here, for the party form: the caller first, each shown with their
+  // strongest character and server nickname when Discord already has it cached.
+  function registrants(ctx: Ctx,i: any): view.Registrant[] {
+    const s=service.snapshot(ctx),owners=[...new Set(s.characters.filter(c=>c.active).map(c=>c.ownerId))];
+    const stats=tracker?.latestStats(ctx,s.characters.filter(c=>c.active).map(c=>c.id))??null;
+    return owners.map(userId=>{
+      const own=s.characters.filter(c=>c.active&&c.ownerId===userId),best=s.characters.find(c=>c.id===pickRepresentatives(s,[userId],stats).ids[0])??own[0];
+      const nick=i.guild?.members?.cache?.get?.(userId)?.displayName;
+      return {userId,label:`${best.name}${own.length>1?` 외 ${own.length-1}개`:''}`,description:`${nick?`${nick} · `:''}${best.world??'월드 미확인'} · ${best.job??'직업 미확인'}`};
+    }).sort((a,b)=>Number(b.userId===ctx.userId)-Number(a.userId===ctx.userId)||a.label.localeCompare(b.label,'ko'));
+  }
+  // The party's members for the distributor list: their character in this party.
+  function distributorOptions(ctx: Ctx,partyId: string): view.DistributorOption[] {
+    const s=service.snapshot(ctx),p=service.getParty(ctx,partyId);
+    return p.characterIds.map(id=>s.characters.find(c=>c.id===id)).filter(c=>c!==undefined).map(c=>({userId:c.ownerId,label:c.name,description:`${c.world??'월드 미확인'} · ${c.job??'직업 미확인'}`}));
   }
   // 보스 히스토리 without picking a character: the viewer's strongest active character here
   // (stored combat power, then registration order), or a notice when they have none.
@@ -155,6 +176,10 @@ export function createKit(deps: HandlerDeps) {
     requireRule(c,'현재 스레드에 등록된 캐릭터를 선택해 주세요.','NOT_FOUND');
     return getEligible(ctx,i,[c.ownerId]);
   }
-  return {service,guildId,tracker,connections,records,prices,distributions,schedules,scheduleWorker,onConnectionChanged,verifyContext,resolveOwners,refreshBoard,errorLog,scheduleUI,priceMap,need,editPublic,quickContext,createAndShow,calcFrom,sellerRecord,refreshCard,bossNotice,historyView,myHistory,pickWeek,specs,connection,disconnect,imported,scheduler,rosterView,getEligible,detail,withPartyOwners,candidate};
+  return {service,guildId,tracker,connections,records,prices,distributions,schedules,scheduleWorker,onConnectionChanged,verifyContext,resolveOwners,refreshBoard,errorLog,scheduleUI,priceMap,need,editPublic,quickContext,createAndShow,calcFrom,sellerRecord,refreshCard,bossNotice,historyView,myHistory,pickWeek,requireCharacterOwner,registrants,distributorOptions,specs,connection,disconnect,imported,scheduler,rosterView,getEligible,detail,withPartyOwners,candidate};
 }
 export type Kit=ReturnType<typeof createKit>;
+// Reads a dropdown from a submitted form; forms sent before a field existed simply lack it.
+export function selectValues(i: any,customId: string): string[] {
+  try {return [...(i.fields.getStringSelectValues(customId)??[])];} catch {return [];}
+}

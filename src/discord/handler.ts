@@ -3,6 +3,9 @@ import { report, ACK_WARN_MS, SLOW_MS } from '../ops/error-log.ts';
 import { supportedChannel, visibleError } from './access.ts';
 import { requireRule, DomainError } from '../core/errors.ts';
 import * as view from './views/index.ts';
+import { canEdit, EDIT_RULE } from '../store/distributions.ts';
+import { requireEditable } from '../store/party-service.ts';
+import { bossTierOptions, MAX_PARTY_BOSSES } from '../core/party-input.ts';
 import type { View } from './views/common.ts';
 import type { Ctx } from '../core/types.ts';
 import { createKit } from './kit.ts';
@@ -21,7 +24,7 @@ export type { HandlerDeps } from './kit.ts';
 type Route=(k: Kit,i: any,ctx: Ctx,rid: string)=>Promise<Outcome>;
 // Slash commands by name, modal forms by the kind in "mp:modal:<kind>:…", buttons/menus by the action in "mp:<action>:…".
 const COMMANDS: Record<string,Route>={'보스방':boardCommand,'캐릭터':characterCommand,'파티':partyCommand,'보스기록':historyCommand,'결정석':priceCommand,'분배':distributionCommand};
-const MODALS: Record<string,Route>={register:characterModals,apikey:characterModals,create:partyModals,calc:distributionModals,distadd:distributionModals,dist:distributionModals,distedit:distributionModals,bhsizes:historyModals};
+const MODALS: Record<string,Route>={register:characterModals,apikey:characterModals,create:partyModals,calc:distributionModals,distadd:distributionModals,dist:distributionModals,distedit:distributionModals,bhsizes:historyModals,bossadd:partyModals};
 export const BUTTONS=new Map<string,Route>();
 for(const [actions,route] of [[boardActions,boardButtons],[characterActions,characterButtons],[specActions,specButtons],[partyActions,partyButtons],[historyActions,historyButtons],[distributionActions,distributionButtons]] as const) {
   // Two handlers claiming one action would make a button silently go to the wrong feature.
@@ -72,14 +75,26 @@ export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<un
       if((i.isChatInputCommand()&&i.commandName==='오류로그')||i.customId?.startsWith('mp:errlog')) return await errorLogs(kit,i);
       if(i.customId?.startsWith('sc:')&&scheduleUI&&await scheduleUI.modal(i,quickContext(i))) return;
       // Opening a blank modal reveals no saved data. Recheck live membership on submit.
-      if(i.isButton()&&['mp:apikey','mp:create'].includes(i.customId)) {
+      if(i.isButton()&&i.customId==='mp:apikey') {
         requireRule(i.inGuild()&&i.guildId===guildId&&supportedChannel(i.channel),'설정한 서버의 일반 채널 또는 스레드에서 사용해 주세요.');
-        return await i.showModal(i.customId==='mp:apikey'?view.registrationModal():view.creationModal());
+        return await i.showModal(view.registrationModal());
+      }
+      // The party form lists only people who registered characters here; the caller must be one of them.
+      if(i.isButton()&&i.customId==='mp:create') {
+        const ctx=quickContext(i);kit.requireCharacterOwner(ctx);
+        return await i.showModal(view.creationModal(kit.registrants(ctx,i)));
+      }
+      // 보스 추가: one form with a dropdown per boss tier.
+      if(i.isButton()&&i.customId.startsWith('mp:addboss:')) {
+        const [,,pid,,version]=i.customId.split(':'),ctx=quickContext(i),p=requireEditable(ctx,kit.service.getParty(ctx,pid),Number(version));
+        requireRule(p.bosses.length<MAX_PARTY_BOSSES,`보스는 파티당 최대 ${MAX_PARTY_BOSSES}개예요. 먼저 보스를 제외해 주세요.`);
+        const tiers=bossTierOptions(p.bosses.map(b=>b.bossId));requireRule(tiers.length,'더 추가할 보스가 없어요.');
+        return await i.showModal(view.bossAddModal(p,tiers));
       }
       // The calculator and the party "분배수익 추가" form open straight away (a modal must be the first reply).
       if(i.isButton()&&i.customId==='mp:calc') {quickContext(i);return await i.showModal(view.calcModal());}
       const distParty=i.isButton()&&i.customId.startsWith('mp:dist:')?i.customId.split(':')[2]:i.isChatInputCommand()&&i.commandName==='분배'&&i.options.getSubcommand()==='시작'?i.options.getString('파티'):null;
-      if(distParty) {need(distributions,'분배').partyMembers(quickContext(i),distParty);return await i.showModal(view.distAddModal(distParty));}
+      if(distParty) {const ctx=quickContext(i);need(distributions,'분배').partyMembers(ctx,distParty);return await i.showModal(view.distAddModal(distParty,kit.distributorOptions(ctx,distParty)));}
       if(i.isUserSelectMenu?.()&&i.customId.startsWith('mp:distseller:')) {
         const pid=i.customId.split(':')[2],seller=i.values[0];
         need(distributions,'분배').requireSeller(quickContext(i),pid,seller);
@@ -93,7 +108,7 @@ export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<un
       }
       if(i.isButton()&&i.customId.startsWith('mp:distedit:')) {
         const record=need(distributions,'분배').get(quickContext(i),i.customId.split(':')[2]);
-        requireRule(record.sellerId===i.user.id,'판매자로 지정된 사람만 수정할 수 있어요.','FORBIDDEN');
+        requireRule(canEdit(record,i.user.id),EDIT_RULE,'FORBIDDEN');
         return await i.showModal(view.distModal(`mp:modal:distedit:${record.id}`,record));
       }
       const privateSource=(i.isButton()||i.isStringSelectMenu()||i.isUserSelectMenu?.()||i.isModalSubmit())&&i.message?.flags?.has(MessageFlags.Ephemeral);

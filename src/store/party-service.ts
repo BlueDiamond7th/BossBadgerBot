@@ -104,6 +104,16 @@ export class PartyService {
       const p={...source,id:randomUUID(),name:text(name??`${source.name.slice(0,55)} 복사`,'파티 이름',60),creatorId:ctx.userId,characterIds:ids,bosses:source.bosses.map(b=>({...b})),version:1,archived:false};s.parties.push(p);return p;
     });
   }
+  // Removes the party for good. Its distribution records stay (shown under "삭제된 파티"), and the
+  // schedule worker cancels its upcoming runs because the party is gone.
+  disband(ctx: Ctx,id: string,rid: string,version?: Version): Party {
+    return this.repo.mutate(ctx,rid,'party.disband',s=>{
+      const p=party(s,id,true);
+      requireRule(p.creatorId===ctx.userId||ctx.isServerManager,'파티를 만든 사람 또는 서버 관리자만 해체할 수 있어요.','FORBIDDEN');
+      if(version!==undefined&&version!==null) requireRule(p.version===version,'파티가 변경됐어요. 파티 정보를 다시 열어 주세요.','STALE');
+      s.parties=s.parties.filter(x=>x.id!==id);return p;
+    });
+  }
   archive(ctx: Ctx,id: string,archived: boolean,rid: string,version?: Version): Party {
     return this.repo.mutate(ctx,rid,'party.archive',s=>{
       const p=party(s,id,true);editable(ctx,p,version);

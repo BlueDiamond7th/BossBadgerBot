@@ -1,9 +1,13 @@
-import { requireRule } from '../../core/errors.ts';
+import { randomUUID } from 'node:crypto';
+import { requireRule, DomainError } from '../../core/errors.ts';
 import { requireEditable } from '../../store/party-service.ts';
 import * as ui from '../views/schedule.ts';
 
 export function createScheduleInteractions({schedules,resolveOwners}) {
   const book=schedules;
+  // Typed input of a rejected form, so 다시 입력 can reopen it filled in (15 minutes, then forgotten).
+  const retries=new Map<string,{partyId: string; mode: string; time: string; duration: string; userId: string; at: number}>();
+  const remember=(entry)=>{const now=Date.now();for(const [k,v] of retries) if(now-v.at>15*60_000) retries.delete(k);const token=randomUUID().slice(0,12);retries.set(token,{...entry,at:now});return token;};
   async function validateMembers(i,ctx,members) {
     const eligible=await resolveOwners(i.channel,members.map(m=>m.userId));requireRule(members.every(m=>eligible.has(m.userId)),'현재 채널/스레드에 참가하지 않는 파티원이 있어요. 파티 구성을 확인해 주세요.');
   }
@@ -13,6 +17,10 @@ export function createScheduleInteractions({schedules,resolveOwners}) {
       if(!i.customId?.startsWith('sc:'))return false;
       const [,action,id,version,extra]=i.customId.split(':');
       if(action==='new'&&i.isButton()) {const p=book.party(ctx,id);requireEditable(ctx,p);book.members(ctx,p);requireRule(p.bosses.length,'파티에 보스를 먼저 등록해 주세요.');await i.showModal(ui.scheduleInputModal(id,version,'',book.lastDuration(ctx,id)));return true;}
+      if(action==='retry'&&i.isButton()) {
+        const r=retries.get(id);requireRule(r&&r.userId===ctx.userId,'입력 시간이 지났어요. 일정 잡기를 다시 눌러 주세요.','STALE');
+        await i.showModal(ui.scheduleInputModal(r.partyId,r.mode,r.time,r.duration));return true;
+      }
       if(action==='draftreason'&&i.isButton()) {const d=book.draft(ctx,id);requireEditable(ctx,book.party(ctx,d.partyId));await i.showModal(ui.scheduleReasonModal('draftreason',id));return true;}
       if((action==='pickconfirm'&&i.isStringSelectMenu())||(action==='confirmmodal'&&i.isButton())) {
         const s=book.get(ctx,id);book.manager(ctx,s);
@@ -33,7 +41,11 @@ export function createScheduleInteractions({schedules,resolveOwners}) {
         else {const mine=sub==='내일정',items=book.list(ctx,{mine});for(const s of items)s.myState=s.responses[ctx.userId]?.state;payload=ui.scheduleList(items,{mine});}
       } else if(i.isModalSubmit()) {
         const [,,kind,id,version,extra]=i.customId.split(':');
-        if(kind==='create') {const options=book.parseInput(version,i.fields.getTextInputValue('time'),i.fields.getTextInputValue('duration'));const d=book.makeDraft(ctx,id,options,i.id);payload=preview(ctx,d);}
+        if(kind==='create') {
+          const time=i.fields.getTextInputValue('time'),duration=i.fields.getTextInputValue('duration');
+          let options;
+          try {options=book.parseInput(version,time,duration);}
+          catch(error) {if(!(error instanceof DomainError)) throw error;return {payload:ui.scheduleInputRetry(remember({partyId:id,mode:version,time,duration,userId:ctx.userId}),error.message),changed:false,scheduleId:null};}const d=book.makeDraft(ctx,id,options,i.id);payload=preview(ctx,d);}
         if(kind==='draftreason')payload=preview(ctx,book.changeDraft(ctx,id,{reason:i.fields.getTextInputValue('reason')},i.id));
         if(kind==='confirm') {await validateMembers(i,ctx,book.get(ctx,id).members);const s=book.confirm(ctx,id,extra,version,i.fields.getTextInputValue('reason'),i.id);payload=ui.scheduleCard(s,book);changed=true;}
         if(['edit','editfuture','repoll'].includes(kind)) {const options=book.parseInput(kind==='repoll'?'poll':'fixed',i.fields.getTextInputValue('time'),i.fields.getTextInputValue('duration'));if(kind!=='repoll')delete options.candidates;const s=book.edit(ctx,id,version,{...options,future:kind==='editfuture'},i.id);payload=ui.scheduleCard(s,book);changed=true;}

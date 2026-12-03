@@ -56,11 +56,14 @@ export function calcRatioEditor(state: CalcState,target: number|null=null): View
     ids:{pick:`mp:calcpick:${st}`,set:i=>`mp:calcratio:${st}:${i}`,reset:`mp:calcadj:${state.price}:${ones}:0`,apply:`mp:calcshow:${st}`}});
 }
 // ---- 분배수익 추가 (party only, stored) ----
-export function distAddModal(partyId: string) {
+/** A party member offered as distributor: their character in the party and Discord id. */
+export interface DistributorOption { userId: string; label: string; description: string }
+// The distributor list only holds this party's members (Discord's @ picker cannot be limited).
+export function distAddModal(partyId: string,members: DistributorOption[]) {
   return new ModalBuilder().setCustomId(`mp:modal:distadd:${partyId}`).setTitle('분배수익 추가')
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`시세 참고: ${PRICE_SITE}`))
     .addLabelComponents(
-    new LabelBuilder().setLabel('분배자').setDescription('파티에 캐릭터가 편성된 사람만 선택할 수 있어요.').setUserSelectMenuComponent(new UserSelectMenuBuilder().setCustomId('seller').setMinValues(1).setMaxValues(1)),
+    new LabelBuilder().setLabel('분배자').setDescription('이 파티에 캐릭터가 편성된 사람만 나와요.').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('seller').setMinValues(1).setMaxValues(1).addOptions(members.slice(0,25).map(m=>({label:truncate(m.label),value:m.userId,description:truncate(m.description)})))),
     new LabelBuilder().setLabel('거래 품목').setTextInputComponent(new TextInputBuilder().setCustomId('item').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(60).setPlaceholder('예: 미트라의 분노')),
     new LabelBuilder().setLabel('거래금 (경매장 판매 금액)').setTextInputComponent(new TextInputBuilder().setCustomId('price').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(30).setPlaceholder('예: 25억 또는 2500000000')));
 }
@@ -85,7 +88,7 @@ export function distCard(record: Distribution): View {
   const split=splitFor(record.formula,record.price,record.ratios,record.mvp);
   const emb=base().setTitle(`분배수익 · ${safe(record.partyName)}`).setDescription(`분배자 <@${record.sellerId}>\n거래 품목 : **${safe(record.item)}**\n${netLine(split)}\n\n${splitLines(recordLabels(record).map(safe),split).join('\n')}`)
     .addFields(formulaField(split))
-    .setFooter({text:`${record.memberCount}명 분배${record.edits?` · 수정 ${record.edits}회`:''} · 수정·비율 조정은 분배자만`});
+    .setFooter({text:`${record.memberCount}명 분배${record.edits?` · 수정 ${record.edits}회`:''} · 수정·비율 조정은 분배자·등록한 사람만`});
   return {embeds:[emb],components:[row(button(`mp:distedit:${record.id}`,'수정'),button(`mp:dradj:${record.id}:${record.ratios.join('')}`,'분배수익 조정',ButtonStyle.Primary))],allowedMentions:{parse:[]}};
 }
 export function distList(p: Party,records: Distribution[],page=0): View {

@@ -246,3 +246,22 @@ test('older databases get a receipt timestamp and keep deduplicating',t=>{
   new ScheduleService({repository,service,now:()=>START+DAY});
   assert.equal(repository.db.prepare("SELECT created_at FROM schedule_receipts WHERE id='legacy'").get().created_at,START,'migration runs once');
 });
+test('schedule form shows the time guide; a wrong time saves nothing and 다시 입력 reopens it with what was typed',async t=>{
+  const f=fixture(t),handle=handlerFor(f);
+  const open=interaction('button',{customId:`sc:new:${f.party.id}:fixed`});await handle(open);
+  assert.equal(open.outputs[0].components[0].type,10);
+  assert.match(open.outputs[0].components[0].content,/시간은 오늘 22:00, 토 21:30 또는 2026-11-21 22:00처럼 입력해 주세요\./);
+  for(const bad of ['토 24:30','일 12:60','금요일','오늘 01:00']) {
+    const submit=interaction('modal',{customId:open.outputs[0].custom_id,fields:{getTextInputValue:k=>k==='time'?bad:'90'}});await handle(submit);
+    assert.match(submit.outputs[0].content,/^일정을 만들지 않았어요\./,bad);
+    const retry=interaction('button',{customId:submit.outputs[0].components[0].toJSON().components[0].custom_id});await handle(retry);
+    const form=retry.outputs[0];assert.equal(form.custom_id,open.outputs[0].custom_id);
+    const inputs=form.components.filter(c=>c.type===1).map(r=>r.components[0].value);
+    assert.deepEqual(inputs,[bad,'90'],'the typed values come back');
+  }
+  assert.equal(f.book.list(ctx()).length,0);
+  // Someone else cannot reuse another person's retry.
+  const submit=interaction('modal',{customId:open.outputs[0].custom_id,fields:{getTextInputValue:k=>k==='time'?'토 25:00':'60'}});await handle(submit);
+  const stolen=interaction('button',{user:{id:'u2'},customId:submit.outputs[0].components[0].toJSON().components[0].custom_id});await handle(stolen);
+  assert.match(stolen.outputs[0].content,/입력 시간이 지났어요/);
+});

@@ -3,6 +3,7 @@ import { parseMeso, parseRatios, equalRatios, MAX_SPLIT } from '../../core/money
 import * as view from '../views/index.ts';
 import type { View } from '../views/common.ts';
 import type { Ctx } from '../../core/types.ts';
+import { selectValues } from '../kit.ts';
 import type { Kit, Outcome } from '../kit.ts';
 
 export const distributionActions=['calcadj','calcmvp','calcpick','calcratio','calcshow','distlist','distmvp','distno','distopen','distyes','dradj','drapply','drpick','drratio'];
@@ -27,7 +28,9 @@ export async function distributionModals(k: Kit,i: any,ctx: Ctx,rid: string): Pr
     payload=view.calcCard({price:parseMeso(i.fields.getTextInputValue('price')),ratios:equalRatios(n)});
   }
   if(kind==='distadd') {
-    const book=need(distributions,'분배'),sellerId=i.fields.getSelectedUsers('seller')?.first()?.id;
+    // The distributor comes from the party-member dropdown (older forms used the @ picker).
+    const book=need(distributions,'분배');let sellerId: string|undefined=selectValues(i,'seller')[0];
+    if(!sellerId) try {sellerId=i.fields.getSelectedUsers('seller')?.first()?.id;} catch {sellerId=undefined;}
     requireRule(sellerId,'분배자를 선택해 주세요.');book.requireSeller(ctx,id,sellerId);
     await getEligible(ctx,i,[sellerId]);requireRule(ctx.eligibleOwnerIds!.has(sellerId),'분배자가 현재 채널/스레드 참가자가 아니에요.','NOT_MEMBER');
     const record=book.create(ctx,{partyId:id,sellerId,item:i.fields.getTextInputValue('item'),price:i.fields.getTextInputValue('price')},rid);

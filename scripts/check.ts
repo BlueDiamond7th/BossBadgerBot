@@ -11,7 +11,7 @@ import { scheduleInputModal, scheduleEditModal, scheduleReasonModal, scheduleLis
 const data=commandJSON();
 if(data.length!==8) throw new Error('명령어 정의를 확인해 주세요.');
 board({version:1,characters:[],parties:[],boardMessageId:null}).embeds!.forEach(e=>e.toJSON());
-creationModal().toJSON();registrationModal().toJSON();distModal('mp:modal:dist:x:1').toJSON();calcModal().toJSON();distAddModal('x').toJSON();
+creationModal([{userId:'1',label:'도토리',description:'루나 · 히어로'}]).toJSON();registrationModal().toJSON();distModal('mp:modal:dist:x:1').toJSON();calcModal().toJSON();distAddModal('x',[{userId:'1',label:'도토리',description:'루나 · 히어로'}]).toJSON();
 priceTable({prices:DEFAULT_CRYSTAL_PRICES,overrides:new Set()}).embeds!.forEach(e=>e.toJSON());
 scheduleInputModal('p','fixed').toJSON();scheduleInputModal('p','poll').toJSON();
 scheduleEditModal({id:'s',startAt:Date.now()+3600_000,duration:60,version:1} as Schedule).toJSON();

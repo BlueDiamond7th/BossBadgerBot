@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, escapeMarkdown } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder, ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, escapeMarkdown } from 'discord.js';
 import { navButtons } from './common.ts';
 import { scheduleDate } from '../../core/time.ts';
 import { bossById } from '../../core/catalog.ts';
@@ -51,8 +51,12 @@ export function scheduleList(items: Schedule[],{mine=false,page=0,offset=0,past=
 }
 export function scheduleStart(p: Party): View {const ready=p.characterIds.length>0&&p.bosses.length>0;return {content:`**${safe(p.name)}** · ${ready?'일정을 어떻게 잡을까요?':'파티 정보에서 캐릭터와 보스를 먼저 등록해 주세요.'}`,embeds:[],components:[row(btn(`sc:new:${p.id}:fixed`,'시간 바로 등록',ButtonStyle.Primary,!ready),btn(`sc:new:${p.id}:poll`,'후보 시간 투표',ButtonStyle.Secondary,!ready),btn(`sc:plist:${p.id}:0:0`,'이 파티 일정 보기')),row(btn(`mp:detail:${p.id}`,'파티 정보')),home()],allowedMentions:{parse:[]}};}
 function field(id,label,value='',paragraph=false,required=true,max=200) {const f=new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(paragraph?TextInputStyle.Paragraph:TextInputStyle.Short).setRequired(required).setMaxLength(max);if(value)f.setValue(value);return row(f);}
-export function scheduleInputModal(partyId,mode,initial='',duration=60) {
-  return new ModalBuilder().setCustomId(`sc:modal:create:${partyId}:${mode}`).setTitle(mode==='poll'?'출발 후보 시간 입력':'보스 출발 시간 입력').addComponents(field('time',mode==='poll'?'후보 2~5줄 (예: 토 22:00)':'출발 시간 (예: 오늘 22:00)',initial,mode==='poll'),field('duration','예상 소요 시간 (분)',String(duration),false,false,3));
+// Shown above the time inputs. A modal cannot check values before it is sent, so a wrong value
+// comes back as a message with 다시 입력, which reopens the form with what was typed.
+export const TIME_GUIDE='시간은 오늘 22:00, 토 21:30 또는 2026-11-21 22:00처럼 입력해 주세요.';
+const guide=(poll: boolean)=>new TextDisplayBuilder().setContent(`${TIME_GUIDE}${poll?'\n후보는 한 줄에 하나씩 2~5개 적어 주세요.':''}\n요일은 월~일, 시각은 00:00~23:59, 소요 시간은 15~240분이에요.`);
+export function scheduleInputModal(partyId,mode,initial='',duration: number|string=60) {
+  return new ModalBuilder().setCustomId(`sc:modal:create:${partyId}:${mode}`).setTitle(mode==='poll'?'출발 후보 시간 입력':'보스 출발 시간 입력').addTextDisplayComponents(guide(mode==='poll')).addComponents(field('time',mode==='poll'?'후보 2~5줄 (예: 토 22:00)':'출발 시간 (예: 오늘 22:00)',initial,mode==='poll'),field('duration','예상 소요 시간 (분)',String(duration),false,false,3));
 }
 export function schedulePreview(d: any,p: Party,conflicts: Conflict[]=[],members: ScheduleMember[]=[]): View {
   const lines=[d.mode==='poll'?'후보 시간':`출발: ${scheduleDate(d.startAt)}`];if(d.mode==='poll')for(const c of d.candidates)lines.push(`• ${scheduleDate(c.at)}`);
@@ -87,5 +91,10 @@ export function scheduleConfirmPicker(s: Schedule,book: Pick<ScheduleService,'no
   return {content:'확정할 시간을 선택하세요. 불가·미응답 인원과 시간 충돌이 있으면 사유를 입력합니다.',embeds:[],components:[row(new StringSelectMenuBuilder().setCustomId(`sc:pickconfirm:${s.id}:${s.version}`).addOptions(candidates.map(c=>({label:scheduleDate(c.at),description:`가능 ${c.yes} · 불가 ${c.no} · 미응답 ${c.missing}`,value:c.id})))),home()]};
 }
 export function scheduleReasonModal(kind,id,version='',candidate='') {return new ModalBuilder().setCustomId(`sc:modal:${kind}:${id}:${version}:${candidate}`).setTitle('확인 사유').addComponents(field('reason','불참·미응답·겹치는 일정을 어떻게 조정했나요?'));}
-export function scheduleEditModal(s,future=false,poll=false) {return new ModalBuilder().setCustomId(`sc:modal:${poll?'repoll':future?'editfuture':'edit'}:${s.id}:${s.version}`).setTitle(poll?'후보 다시 제안':future?'이번 회차와 이후 시간 변경':'이번 회차 시간 변경').addComponents(field('time',poll?'후보 2~5줄 (예: 토 22:00)':'출발 시간 (예: 토 22:00)',new Date(s.startAt+9*3600_000).toISOString().slice(0,16).replace('T',' '),poll),field('duration','예상 소요 시간 (분)',String(s.duration),false,true,3));}
+export function scheduleEditModal(s,future=false,poll=false) {return new ModalBuilder().setCustomId(`sc:modal:${poll?'repoll':future?'editfuture':'edit'}:${s.id}:${s.version}`).setTitle(poll?'후보 다시 제안':future?'이번 회차와 이후 시간 변경':'이번 회차 시간 변경').addTextDisplayComponents(guide(poll)).addComponents(field('time',poll?'후보 2~5줄 (예: 토 22:00)':'출발 시간 (예: 토 22:00)',new Date(s.startAt+9*3600_000).toISOString().slice(0,16).replace('T',' '),poll),field('duration','예상 소요 시간 (분)',String(s.duration),false,true,3));}
 export function scheduleCancel(s: Schedule,future: boolean,count=1): View {return {content:future?`이번 회차와 이후의 미진행 회차 ${count}개를 취소하고 반복을 중단할까요?`:'이번 회차만 취소할까요? 다음 주 일정은 유지됩니다.',embeds:[],components:[row(btn(`sc:cancel:${s.id}:${s.version}:${future?'future':'one'}`,'확인 후 취소',ButtonStyle.Danger),btn(`sc:open:${s.id}`,'돌아가기')),home()]};}
+
+// The time could not be read: nothing was saved; reopen the form with the typed text.
+export function scheduleInputRetry(token: string,error: string): View {
+  return {content:`일정을 만들지 않았어요. ${error}\n${TIME_GUIDE}`,embeds:[],components:[row(btn(`sc:retry:${token}`,'다시 입력',ButtonStyle.Primary)),home()]};
+}

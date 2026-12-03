@@ -9,6 +9,8 @@ export interface Ctx {
   threadId: string;
   userId: string;
   isManager?: boolean;
+  /** Has 서버 관리 (Manage Server); may disband any party. */
+  isServerManager?: boolean;
   /** Owners currently allowed in this channel; derived from Discord, never from user input. */
   eligibleOwnerIds?: Set<string>;
 }

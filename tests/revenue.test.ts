@@ -79,13 +79,14 @@ test('servers can override crystal prices but not for bosses assumed to be soloe
   assert.throws(()=>book.set(ctx(),'lotus','노말','1억'),{code:'NOT_PRICED'});
   assert.throws(()=>book.set(ctx(),'lotus','카오스','1억'));
 });
-test('only a party member can be the seller and only the seller can edit, with every edit logged',t=>{
+test('only a party member can be the seller; the seller or the registrant can edit, with every edit logged',t=>{
   const {repo,service,party}=fixture(t),book=new DistributionBook({repository:repo,service});
   assert.throws(()=>book.create(ctx(),{partyId:party.id,sellerId:'u4',item:'미트라의 분노',price:'25억'},'d0'),/해당 파티의 인원이 아닙니다/);
   const record=book.create(ctx(),{partyId:party.id,sellerId:'u2',item:'미트라의 분노',price:'25억'},'d1');
   assert.equal(record.memberCount,3);assert.equal(record.price,2_500_000_000);assert.equal(record.createdBy,'u1');
   assert.equal(book.create(ctx(),{partyId:party.id,sellerId:'u2',item:'중복',price:'1억'},'d1').item,'미트라의 분노');
-  assert.throws(()=>book.update(ctx('u1'),'d1',{price:'30억'}),{code:'FORBIDDEN'});
+  // u3 is in the party but neither the distributor (u2) nor the registrant (u1).
+  assert.throws(()=>book.update(ctx('u3'),'d1',{price:'30억'}),{code:'FORBIDDEN'});
   const edited=book.update(ctx('u2'),'d1',{item:'창세의 뱃지',price:'30억'});
   assert.equal(edited.price,3_000_000_000);assert.equal(edited.edits,1);
   const mvp=book.update(ctx('u2'),'d1',{mvp:true});assert.equal(mvp.mvp,true);

@@ -1,4 +1,4 @@
-import { BOSSES } from './catalog.ts';
+import { BOSSES, BOSS_TIERS } from './catalog.ts';
 import type { Boss, Character, CharacterStats, PartyBoss, WorkspaceState } from './types.ts';
 
 export const MAX_PARTY_MEMBERS=6, MAX_PARTY_BOSSES=12;
@@ -8,7 +8,14 @@ const DIFFICULTY_ALIASES: Record<string,string>={'이지':'이지','easy':'이�
 const BOSS_ALIASES: Record<string,string>={'칼로스':'kalos','대적자':'adversary','흉성':'star','검마':'blackmage','검은마법사':'blackmage','세렌':'seren','진힐라':'jinhilla','힐라':'jinhilla','가엔슬':'slime','슬라임':'slime','가디언엔젤슬라임':'slime','듄켈':'darknell'};
 const bossByName=(name: string): Boss|undefined=>{const key=squash(name);return BOSSES.find(b=>squash(b.name)===key||b.id===key)??BOSSES.find(b=>b.id===BOSS_ALIASES[key]);};
 
-// Boss dropdowns for the creation form: 49 boss/difficulty pairs do not fit one 25-option menu.
+// Boss dropdowns for the party boss modal, one per tier; bosses already in the party are left out
+// (a party holds one difficulty per boss). Empty tiers are dropped.
+export function bossTierOptions(excludeBossIds: Iterable<string>=[]): {name: string; options: {label: string; value: string}[]}[] {
+  const skip=new Set(excludeBossIds);
+  return BOSS_TIERS.map(t=>({name:t.name,options:t.keys.map(k=>{const [bossId,difficulty]=k.split(':');return {bossId,difficulty};})
+    .filter(b=>!skip.has(b.bossId)).map(b=>({label:`${b.difficulty} ${BOSSES.find(x=>x.id===b.bossId)!.name}`,value:`${b.bossId}:${b.difficulty}`}))})).filter(t=>t.options.length);
+}
+// 49 boss/difficulty pairs do not fit one 25-option menu: normal bosses and Grandis bosses.
 export function bossOptionGroups(): {label: string; value: string}[][] {
   const all=BOSSES.flatMap(b=>b.difficulties.map(d=>({label:`${d} ${b.name}`,value:`${b.id}:${d}`,grandis:b.maxParty===3||['kalos','kaling'].includes(b.id)})));
   return [all.filter(o=>!o.grandis),all.filter(o=>o.grandis)].map(group=>group.map(({grandis,...o})=>o));

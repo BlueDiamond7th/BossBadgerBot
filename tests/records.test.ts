@@ -160,8 +160,10 @@ test('분배수익 추가: one form (분배자 @, 품목, 거래금), party-memb
   assert.equal(form.custom_id,`mp:modal:distadd:${party.id}`);
   // A price-reference line (메이플 증권) sits above the three inputs.
   assert.equal(form.components[0].type,10);assert.match(form.components[0].content,/mitemprice\.kr/);
-  assert.deepEqual(form.components.slice(1).map(c=>[c.label,c.component.type]),[['분배자',5],['거래 품목',4],['거래금 (경매장 판매 금액)',4]]);
-  const fields=(seller,price='10억')=>({getSelectedUsers:()=>users([seller]),getTextInputValue:k=>({item:'미트라의 분노',price})[k]});
+  assert.deepEqual(form.components.slice(1).map(c=>[c.label,c.component.type]),[['분배자',3],['거래 품목',4],['거래금 (경매장 판매 금액)',4]]);
+  // Only this party's members are offered as distributor.
+  assert.deepEqual(form.components[1].component.options.map(o=>[o.value,o.label]),[['u1','도토리'],['u2','모찌']]);
+  const fields=(seller,price='10억')=>({getStringSelectValues:()=>[seller],getTextInputValue:k=>({item:'미트라의 분노',price})[k]});
   const outsider=fake('modal',{customId:form.custom_id,fields:fields('u3'),message:undefined});await handler(outsider);
   assert.equal(outsider.outputs[0].content,'해당 파티의 인원이 아닙니다.');
   const posted=[];const submit=fake('modal',{customId:form.custom_id,fields:fields('u2'),message:undefined,async followUp(p){posted.push(p);return {id:'card-msg'};}});await handler(submit);
@@ -172,10 +174,11 @@ test('분배수익 추가: one form (분배자 @, 품목, 거래금), party-memb
   assert.deepEqual(card.description.split('\n\n')[1].split('\n'),['**모찌** (분배자) · 비율 1 : **4억 6,282만 513 메소**','**도토리** · 비율 1 : **4억 6,282만 512 메소** (보낼 금액 4억 8,717만 9,487 메소)']);
   const record=distributions.list(ctx(),party.id)[0];assert.equal(record.messageId,'card-msg');
   assert.deepEqual(record.members.map(m=>m.characterId),[chars.u2.id,chars.u1.id]);
-  // Ratio adjustment is for the distributor only.
+  // Ratio adjustment is for the distributor and the person who registered the record.
   const adjust=posted[0].components[0].toJSON().components[1];assert.equal(adjust.label,'분배수익 조정');
   assert.deepEqual(posted[0].components[0].toJSON().components.map(b=>b.label),['수정','분배수익 조정'],'no MVP button');
-  const notSeller=fake('button',{customId:adjust.custom_id});await handler(notSeller);assert.match(notSeller.outputs[0].content,/분배자로 지정된 사람만/);
+  const outsider2=fake('button',{user:{id:'u3'},customId:adjust.custom_id});await handler(outsider2);assert.match(outsider2.outputs[0].content,/분배자 또는 기록을 등록한 사람만/);
+  const registrant=fake('button',{customId:adjust.custom_id});await handler(registrant);assert.match(registrant.outputs[0].embeds[0].toJSON().title,/^분배수익 조정/);
   const editor=fake('button',{user:{id:'u2'},customId:adjust.custom_id});await handler(editor);
   const target=fake('select',{user:{id:'u2'},customId:editor.outputs[0].components[0].toJSON().components[0].custom_id,values:['0']});await handler(target);
   const ratioMenu=target.outputs[0].components[1].toJSON().components[0];
@@ -450,7 +453,7 @@ test('party screen: linked members with level and average power, merged bosses a
   assert.ok(!emb.fields.some(f=>f.name.startsWith('결정석 수익')),'income is no longer a separate field');
   distributions.create(ctx(),{partyId:party.id,sellerId:'u2',item:'미트라의 분노',price:'10억'},'d1');
   const again=fake('button',{customId:`mp:detail:${party.id}`});await handler(again);
-  assert.equal(again.outputs[0].embeds[0].toJSON().fields.find(f=>f.name==='추가 분배수익').value,'• 미트라의 분노 · 10억 메소 · 분배자 <@u2> · 1인 **4억 6,282만 512 메소**');
+  assert.equal(again.outputs[0].embeds[0].toJSON().fields.find(f=>f.name==='추가 분배수익').value,'**미트라의 분노** · 분배자 <@u2>\n- 실수령액 9억 5,000만 메소\n- 인당 최종 수령액 **4억 6,282만 512 메소**');
 });
 test('보스 히스토리 without a character opens the viewer\'s strongest character, or says there is none',async t=>{
   const {handler,service,repository,chars}=await handlerFor(t);
@@ -488,7 +491,7 @@ test('an old distribution card keeps the old wording and amounts; new cards show
   assert.ok(card.description.includes('비율 1 : **4억 7,045만 메소**'));assert.ok(!card.description.includes('보낼 금액'));
   assert.equal(card.fields[0].name,'계산식 (이전 공식)');
   const detail=fake('button',{customId:`mp:detail:${party.id}`});await handler(detail);
-  assert.equal(detail.outputs[0].embeds[0].toJSON().fields.find(f=>f.name==='추가 분배수익').value,'• 미트라의 분노 · 10억 메소 · 분배자 <@u2> · 1인 **4억 7,045만 메소** (MVP)');
+  assert.equal(detail.outputs[0].embeds[0].toJSON().fields.find(f=>f.name==='추가 분배수익').value,'**미트라의 분노** (MVP) · 분배자 <@u2>\n- 실수령액 9억 7,000만 메소\n- 인당 최종 수령액 **4억 7,045만 메소**');
   distributions.create(ctx(),{partyId:party.id,sellerId:'u2',item:'새 아이템',price:'10억'},'new');
   const fresh=fake('select',{customId:'mp:distopen',values:['new']});await handler(fresh);
   const newCard=fresh.outputs[0].embeds[0].toJSON();
