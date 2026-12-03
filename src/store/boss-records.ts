@@ -132,14 +132,20 @@ export class BossRecords {
   }
   // Only the character's registrant edits how many people shared each clear.
   setPartySize(ctx: Ctx,characterId: string,week: string,rev: number,index: number,size: number): {character: Character; week: SavedWeek} {
+    return this.setPartySizes(ctx,characterId,week,rev,new Map([[index,size]]));
+  }
+  // Several bosses at once (the edit modal); all sizes are checked before anything is saved.
+  setPartySizes(ctx: Ctx,characterId: string,week: string,rev: number,sizes: Map<number,number>): {character: Character; week: SavedWeek} {
     const {character,week:w}=this.week(ctx,characterId,week);
     requireRule(character.ownerId===ctx.userId,'캐릭터를 등록한 본인만 보스 기록을 편집할 수 있어요.','FORBIDDEN');
     requireRule((w.rev??0)===rev,'그 사이 기록이 바뀌었어요. 히스토리를 다시 열어 주세요.','STALE');
-    const entry=w.cleared[index];
-    requireRule(Number.isInteger(index)&&entry,'편집할 보스를 다시 선택해 주세요.','NOT_FOUND');
-    const limit=entryLimit(entry);
-    requireRule(Number.isInteger(size)&&size>=1&&size<=limit,`인원은 1~${limit}명 중에서 선택해 주세요.`);
-    entry.partySize=size;
+    for(const [index,size] of sizes) {
+      const entry=w.cleared[index];
+      requireRule(Number.isInteger(index)&&entry,'편집할 보스를 다시 선택해 주세요.','NOT_FOUND');
+      const limit=entryLimit(entry);
+      requireRule(Number.isInteger(size)&&size>=1&&size<=limit,`인원은 1~${limit}명 중에서 선택해 주세요.`);
+    }
+    for(const [index,size] of sizes) w.cleared[index].partySize=size;
     const {week:_,savedBy,savedAt,...data}={...w,rev:(w.rev??0)+1};
     this.db.prepare('UPDATE boss_history SET data_json=? WHERE guild_id=? AND thread_id=? AND character_id=? AND week=?').run(JSON.stringify(data),ctx.guildId,ctx.threadId,characterId,week);
     return {character,week:{...w,...data}};

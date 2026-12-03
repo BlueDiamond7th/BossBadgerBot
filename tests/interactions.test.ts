@@ -311,7 +311,7 @@ test('every button action the views emit is routed to exactly one feature handle
   const { readFileSync, readdirSync }=await import('node:fs');
   for(const f of readdirSync('src/discord/views')) for(const m of readFileSync(`src/discord/views/${f}`,'utf8').matchAll(/[`'](mp:([a-z]+))[:`'$]/g)) ids.add(m[2]);
   // Opened before the router runs (modals) or handled outside it.
-  for(const special of ['modal','apikey','create','calc','dist','distseller','distedit','errlog','errlogkind','errlogshow']) ids.delete(special);
+  for(const special of ['modal','apikey','create','calc','dist','distseller','distedit','bhedit','errlog','errlogkind','errlogshow']) ids.delete(special);
   const missing=[...ids].filter(a=>!BUTTONS.has(a));
   assert.deepEqual(missing,[]);
 });

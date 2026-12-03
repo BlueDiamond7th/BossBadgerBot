@@ -53,5 +53,5 @@ export function roster(state: WorkspaceState,page=0,owner='all',eligibleOwnerIds
     components:[row(button(id(view.page-1),'이전',ButtonStyle.Secondary,view.page===0),button(id(view.page+1),'다음',ButtonStyle.Secondary,view.page>=view.pages-1)),
       row(owners),
       row(button(`mp:rosterall:${minLevel}`,'전체 등록자',owner==='all'?ButtonStyle.Primary:ButtonStyle.Secondary),level(0,'전체 레벨'),level(285,'Lv.285+'),level(290,'Lv.290+')),
-      row(button('mp:register','캐릭터 추가 / 삭제',ButtonStyle.Primary),button('mp:specpicker:0','스펙 변화'),button('mp:bhpicker:0','보스 히스토리'),button('mp:schedulerpicker:0','내 스케줄러')),home()],allowedMentions:{parse:[]}};
+      row(button('mp:register','캐릭터 추가 / 삭제',ButtonStyle.Primary),button('mp:specpicker:0','스펙 변화'),button('mp:bhmine','보스 히스토리'),button('mp:schedulerpicker:0','내 스케줄러')),home()],allowedMentions:{parse:[]}};
 }

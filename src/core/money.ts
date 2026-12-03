@@ -31,8 +31,11 @@ export function formatMeso(value: unknown): string {
   return `${parts.join(' ')} 메소`;
 }
 
-// Distribution: net = price × fee, each person (distributor included) = net × ratio ÷ Σratio × fee.
-// fee is 0.95, or 0.97 with the MVP auction-fee discount. Ratios are 1~9, everyone starts at 1.
+// Distribution, everyone ending up with the same amount per ratio point:
+// the distributor receives net = price × 0.95 and pays each member through the auction house,
+// which charges that member 5% again. With weights w (distributor = w_d, total W):
+//   share_i = price × 0.9025 × w_i ÷ (W − 0.05 × w_d)      send_i = share_i ÷ 0.95
+// With equal ratios this is price × 0.9025 ÷ (n − 0.05). Ratios are 1~9, everyone starts at 1.
 export const MAX_SPLIT=6;
 export const equalRatios=(n: number): number[]=>Array(Math.max(1,n)).fill(1);
 export function validRatios(ratios: unknown,n: number|undefined=Array.isArray(ratios)?ratios.length:undefined): ratios is number[] {
@@ -43,16 +46,28 @@ export function parseRatios(text: unknown): number[] {
   requireRule(/^[1-9]{1,6}$/.test(String(text??'')),'분배 비율을 다시 선택해 주세요.');
   return [...String(text)].map(Number);
 }
-export interface Split { price: number; fee: number; net: number; total: number; ratios: number[]; shares: number[] }
-export function splitShares(price: number,ratios: number[],mvp=false): Split {
+export const AUCTION_FEE=0.05;
+export interface Split {
+  price: number; net: number; total: number; ratios: number[]; distributor: number;
+  /** What each person ends up with; the distributor's entry is what stays after paying everyone. */
+  shares: number[];
+  /** What the distributor pays each member (0 for the distributor) so they receive their share after the fee. */
+  sends: number[];
+}
+export function splitShares(price: number,ratios: number[],distributor=0): Split {
   requireRule(validRatios(ratios),'분배 비율은 1~9, 인원은 1~6명이어야 해요.');
-  const fee=mvp?0.97:0.95,net=Math.floor(price*fee),total=ratios.reduce((a,b)=>a+b,0);
-  return {price,fee,net,total,ratios,shares:ratios.map(r=>Math.floor(net*r/total*fee))};
+  requireRule(Number.isInteger(distributor)&&distributor>=0&&distributor<ratios.length,'분배자를 다시 선택해 주세요.');
+  // Exact integer math: 0.9025 = 361/400 and (W − 0.05·w_d) = (20W − w_d)/20.
+  const total=ratios.reduce((a,b)=>a+b,0),p=BigInt(Math.floor(price)),den=20n*BigInt(20*total-ratios[distributor]);
+  const net=Number(p*19n/20n);
+  const sends=ratios.map((r,i)=>i===distributor?0:Number(((p*361n*BigInt(r)/den)*20n+18n)/19n));
+  const shares=ratios.map((r,i)=>i===distributor?net-sends.reduce((a,b)=>a+b,0):Number(p*361n*BigInt(r)/den));
+  return {price,net,total,ratios,distributor,shares,sends};
 }
 // Equal-split summary kept for callers that show "1인" amounts.
 export function distribution(price: number,memberCount: number) {
-  const n=Math.max(1,memberCount),r=equalRatios(n),normal=splitShares(price,r),mvp=splitShares(price,r,true);
-  return {price,memberCount:n,net:normal.net,mvpNet:mvp.net,share:normal.shares[0],mvpShare:mvp.shares[0]};
+  const n=Math.max(1,memberCount),split=splitShares(price,equalRatios(n));
+  return {price,memberCount:n,net:split.net,share:split.shares[n>1?1:0],send:split.sends[n>1?1:0]};
 }
 
 // Crystal income for one party: price divided by party size, capped by the boss's max party size.

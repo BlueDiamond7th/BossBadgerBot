@@ -24,7 +24,7 @@ export async function distributionModals(k: Kit,i: any,ctx: Ctx,rid: string): Pr
   if(i.customId==='mp:modal:calc') {
     const n=Number(i.fields.getStringSelectValues('members')?.[0]);
     requireRule(Number.isInteger(n)&&n>=1&&n<=MAX_SPLIT,`분배 인원수는 1~${MAX_SPLIT}명 중에서 골라 주세요.`);
-    payload=view.calcCard({price:parseMeso(i.fields.getTextInputValue('price')),ratios:equalRatios(n),mvp:false});
+    payload=view.calcCard({price:parseMeso(i.fields.getTextInputValue('price')),ratios:equalRatios(n)});
   }
   if(kind==='distadd') {
     const book=need(distributions,'분배'),sellerId=i.fields.getSelectedUsers('seller')?.first()?.id;
@@ -62,7 +62,8 @@ export async function distributionButtons(k: Kit,i: any,ctx: Ctx,rid: string): P
       payload=view.calcRatioEditor(state,index);
     }
     if(action==='calcshow') payload=view.calcCard(state,'분배 비율을 반영했어요.');
-    if(action==='calcmvp') payload=view.calcCard({...state,mvp:!state.mvp});
+    // Buttons on older messages: the MVP discount no longer exists.
+    if(action==='calcmvp') payload=view.calcCard(state,'MVP 할인은 없어졌어요. 모두 같은 금액을 받도록 계산해요.');
   }
   if(action==='dradj') {const {record,ratios}=sellerRecord(ctx,id,a);payload=view.distRatioEditor(record,ratios);}
   if(action==='drpick'||action==='drratio') {
@@ -78,9 +79,7 @@ export async function distributionButtons(k: Kit,i: any,ctx: Ctx,rid: string): P
   }
   if(action==='distlist') payload=view.distList(service.getParty(ctx,id,true),need(distributions,'분배').list(ctx,id),Number(a));
   if(action==='distopen') payload=view.distCard(need(distributions,'분배').get(ctx,selected));
-  if(action==='distmvp') {
-    const book=need(distributions,'분배'),record=book.update(ctx,id,{mvp:!book.get(ctx,id).mvp});
-    payload=view.distCard(record);await editPublic(i,payload);await refreshCard(i,record);changed=true;
-  }
+  // Buttons on older cards: the MVP discount no longer exists.
+  if(action==='distmvp') payload={...view.distCard(need(distributions,'분배').get(ctx,id)),content:'MVP 할인은 없어졌어요. 모두 같은 금액을 받도록 계산해요.'};
   return {payload,changed};
 }

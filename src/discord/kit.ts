@@ -4,7 +4,7 @@ import type { ErrorLog } from '../ops/error-log.ts';
 import { contextFor, supportedChannel, eligibleOwners } from './access.ts';
 import { requireRule } from '../core/errors.ts';
 import { createPartyWith } from '../store/party-service.ts';
-import { memberMentions } from '../core/party-input.ts';
+import { memberMentions, pickRepresentatives } from '../core/party-input.ts';
 import { parseRatios, MAX_MESO } from '../core/money.ts';
 import * as view from './views/index.ts';
 import { createScheduleInteractions } from './handlers/schedule.ts';
@@ -67,9 +67,10 @@ export function createKit(deps: HandlerDeps) {
     return {payload,mentions:memberMentions(added,party.name,ctx.userId)};
   }
   // Calculator state from button IDs: price, ratio digits, MVP flag.
-  function calcFrom(price,ratios,mvp) {
+  // The third part is the retired MVP flag; it is ignored.
+  function calcFrom(price,ratios,_mvp?) {
     const value=Number(price);requireRule(Number.isSafeInteger(value)&&value>0&&value<=MAX_MESO,'계산을 다시 시작해 주세요.');
-    return {price:value,ratios:parseRatios(ratios),mvp:mvp==='1'};
+    return {price:value,ratios:parseRatios(ratios)};
   }
   // Ratio editing on a stored record is for its distributor only; the draft must match the head count.
   function sellerRecord(ctx,id,draft=null) {
@@ -90,6 +91,14 @@ export function createKit(deps: HandlerDeps) {
   function historyView(ctx: Ctx,id: string,{selected=undefined as string|null|undefined,notice=null as string|null,page=0}={}): View {
     const o=need(records,'보스 기록').weekOptions(ctx,id);
     return view.bossHistory(o,priceMap(ctx.guildId),{selected:selected===undefined?o.options.find(x=>x.saved)?.week??null:selected,canEdit:o.character.ownerId===ctx.userId,notice,page});
+  }
+  // 보스 히스토리 without picking a character: the viewer's strongest active character here
+  // (stored combat power, then registration order), or a notice when they have none.
+  function myHistory(ctx: Ctx): View {
+    const s=service.snapshot(ctx),own=s.characters.filter(c=>c.active&&c.ownerId===ctx.userId);
+    if(!own.length) return view.noOwnCharacter();
+    const [best]=pickRepresentatives(s,[ctx.userId],tracker?.latestStats(ctx,own.map(c=>c.id))??null).ids;
+    return historyView(ctx,best??own[0].id);
   }
   // A saved week is shown from the database; only an unsaved this/last week loads a preview.
   async function pickWeek(ctx: Ctx,id: string,week: string): Promise<{payload: View; notice: Notice|null}> {
@@ -146,6 +155,6 @@ export function createKit(deps: HandlerDeps) {
     requireRule(c,'현재 스레드에 등록된 캐릭터를 선택해 주세요.','NOT_FOUND');
     return getEligible(ctx,i,[c.ownerId]);
   }
-  return {service,guildId,tracker,connections,records,prices,distributions,schedules,scheduleWorker,onConnectionChanged,verifyContext,resolveOwners,refreshBoard,errorLog,scheduleUI,priceMap,need,editPublic,quickContext,createAndShow,calcFrom,sellerRecord,refreshCard,bossNotice,historyView,pickWeek,specs,connection,disconnect,imported,scheduler,rosterView,getEligible,detail,withPartyOwners,candidate};
+  return {service,guildId,tracker,connections,records,prices,distributions,schedules,scheduleWorker,onConnectionChanged,verifyContext,resolveOwners,refreshBoard,errorLog,scheduleUI,priceMap,need,editPublic,quickContext,createAndShow,calcFrom,sellerRecord,refreshCard,bossNotice,historyView,myHistory,pickWeek,specs,connection,disconnect,imported,scheduler,rosterView,getEligible,detail,withPartyOwners,candidate};
 }
 export type Kit=ReturnType<typeof createKit>;

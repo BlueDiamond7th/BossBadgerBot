@@ -1,6 +1,6 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, StringSelectMenuBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { formatMeso } from '../../core/money.ts';
-import { clearedValue, entryLimit, entryPrice, entryShare } from '../../core/boss-record.ts';
+import { clearedValue, entryLimit, entryPrice, entryShare, partySizeLines } from '../../core/boss-record.ts';
 import type { BossRecord, ClearedBoss, SavedWeek, WeekOption } from '../../core/boss-record.ts';
 import type { Character, Prices } from '../../core/types.ts';
 import { ansiBlock, base, bossBadge, button, home, pager, paginate, row, safe, strong, truncate } from './common.ts';
@@ -80,4 +80,22 @@ export function partySizePicker({character,week:w}: {character: Character; week:
   const b=w.cleared[index],price=entryPrice(b,prices),limit=entryLimit(b);
   const options=Array.from({length:limit},(_,n)=>n+1).map(n=>({label:`${n}인${n===1?' (솔플)':''}`,value:String(n),default:(b.partySize??1)===n,description:price?truncate(`1인 ${formatMeso(Math.floor(price/n))}`):'가격 없음'}));
   return {content:`**${safe(b.difficulty)} ${safe(b.name)}** · 함께 클리어한 인원을 선택하세요. (최대 ${limit}인)`,embeds:[],components:[row(new StringSelectMenuBuilder().setCustomId(`mp:bhsize:${character.id}:${w.week}:${w.rev??0}:${index}`).setPlaceholder('인원 선택').addOptions(options)),row(button(`mp:bhedit:${character.id}:${w.week}`,'주차 편집으로 돌아가기'),button(`mp:bhshow:${character.id}:${w.week}`,'히스토리로 돌아가기')),home()],allowedMentions:{parse:[]}};
+}
+
+// Opening 보스 히스토리 without picking: the viewer has no active character in this room.
+export function noOwnCharacter(): View {
+  return {content:'등록된 캐릭터가 없습니다.',embeds:[],components:[row(button('mp:register','내 API 키 연결',ButtonStyle.Primary),button('mp:bhpicker:0','파티원 캐릭터 보기')),home()]};
+}
+// One modal edits every boss of the week: each line ends with the party size to change.
+// The record revision rides in the id so a stale form cannot overwrite a newer edit.
+export function partySizeModal({character,week:w}: {character: Character; week: SavedWeek}) {
+  return new ModalBuilder().setCustomId(`mp:modal:bhsizes:${character.id}:${w.week}:${w.rev??0}`).setTitle(truncate(`${weekLabel(w.week).split(' (')[0]} 인원 편집`,45))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${safe(character.name)}** · 줄 끝의 숫자만 함께 클리어한 인원으로 고쳐 주세요. 결정석 가격을 그 인원만큼 나눠요.`))
+    .addLabelComponents(new LabelBuilder().setLabel('보스별 파티원 수').setDescription('예: 1. 하드 선택받은 세렌 (최대 6) : 2').setTextInputComponent(
+      new TextInputBuilder().setCustomId('sizes').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(4000).setValue(partySizeLines(w.cleared).slice(0,4000))));
+}
+// Nothing was saved because some lines were wrong; reopen the form to fix them.
+export function partySizeRetry(characterId: string,week: string,errors: string[]): View {
+  return {content:`저장하지 않았어요. 아래 줄을 고쳐 주세요.\n${errors.slice(0,8).map(e=>`• ${safe(e)}`).join('\n')}${errors.length>8?`\n• 외 ${errors.length-8}개`:''}`,embeds:[],
+    components:[row(button(`mp:bhedit:${characterId}:${week}`,'다시 입력',ButtonStyle.Primary),button(`mp:bhshow:${characterId}:${week}`,'히스토리로 돌아가기')),home()]};
 }
