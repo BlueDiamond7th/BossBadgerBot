@@ -32,12 +32,13 @@ test('crystal price table uses the same badges, one line per difficulty, cheapes
   const embed=priceTable({prices,overrides:new Set(['kalos:카오스'])}).embeds[0].toJSON();
   const lines=rows(embed);
   assert.equal(lines.length,39);assert.ok(JSON.stringify(embed).length<6000);
-  assert.equal(lines[0],`${bossBadge('하드','데미안')} · 4,640만 메소 · 6인`);
-  assert.equal(clean(lines.at(-1)),'EXTREME 발드릭스 · 96억 메소 · 3인');
+  assert.equal(lines[0],`${bossBadge('하드','데미안')} · 4,640만 메소`);
+  assert.equal(clean(lines.at(-1)),'EXTREME 발드릭스 · 96억 메소');
   const values=lines.map(l=>clean(l));
-  assert.ok(values.includes('CHAOS 감시자 칼로스 · 12억 5,000만 메소 · 6인 ✏️'));
-  assert.ok(values.includes('EXTREME 스우 · 5억 4,500만 메소 · 2인'));
-  assert.ok(values.includes('EXTREME 검은 마법사 · 56억 8,000만 메소 · 6인 · 월간'));
+  assert.ok(!values.some(v=>/\d인/.test(v)),'no party-size column');
+  assert.ok(values.includes('CHAOS 감시자 칼로스 · 12억 5,000만 메소 ✏️'));
+  assert.ok(values.includes('EXTREME 스우 · 5억 4,500만 메소'));
+  assert.ok(values.includes('EXTREME 검은 마법사 · 56억 8,000만 메소 · 월간'));
   // Cheapest first: parse "N억 N만" back to meso and check the order.
   const meso=l=>{const t=clean(l).split(' · ')[1].replace(/[, 메소]/g,'');const e=t.match(/(\d+)억/),m=t.match(/(\d+)만/);return (e?+e[1]*1e8:0)+(m?+m[1]*1e4:0);};
   const amounts=lines.map(meso);assert.deepEqual(amounts,[...amounts].sort((a,b)=>a-b));

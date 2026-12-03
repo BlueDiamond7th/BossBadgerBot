@@ -47,7 +47,16 @@ export function parseRatios(text: unknown): number[] {
   return [...String(text)].map(Number);
 }
 export const AUCTION_FEE=0.05;
+/**
+ * Formula version stored on each distribution record so past cards never change:
+ * 1 = until 2026-12 (net × ratio ÷ Σratio × fee, fee 0.95 or 0.97 with MVP), 2 = equal amounts after both fees.
+ */
+export type Formula=1|2;
+export const LEGACY_FORMULA: Formula=1,CURRENT_FORMULA: Formula=2;
 export interface Split {
+  formula: Formula;
+  /** Auction fee applied to the sale: 0.95, or 0.97 for MVP records of the old formula. */
+  fee: number;
   price: number; net: number; total: number; ratios: number[]; distributor: number;
   /** What each person ends up with; the distributor's entry is what stays after paying everyone. */
   shares: number[];
@@ -62,8 +71,15 @@ export function splitShares(price: number,ratios: number[],distributor=0): Split
   const net=Number(p*19n/20n);
   const sends=ratios.map((r,i)=>i===distributor?0:Number(((p*361n*BigInt(r)/den)*20n+18n)/19n));
   const shares=ratios.map((r,i)=>i===distributor?net-sends.reduce((a,b)=>a+b,0):Number(p*361n*BigInt(r)/den));
-  return {price,net,total,ratios,distributor,shares,sends};
+  return {formula:CURRENT_FORMULA,fee:0.95,price,net,total,ratios,distributor,shares,sends};
 }
+// The old formula, kept only to show records saved with it: net × ratio ÷ Σratio × fee for everyone.
+export function legacySplit(price: number,ratios: number[],mvp=false): Split {
+  requireRule(validRatios(ratios),'분배 비율은 1~9, 인원은 1~6명이어야 해요.');
+  const fee=mvp?0.97:0.95,net=Math.floor(price*fee),total=ratios.reduce((a,b)=>a+b,0);
+  return {formula:LEGACY_FORMULA,fee,price,net,total,ratios,distributor:0,shares:ratios.map(r=>Math.floor(net*r/total*fee)),sends:ratios.map(()=>0)};
+}
+export const splitFor=(formula: Formula,price: number,ratios: number[],mvp=false): Split=>formula===LEGACY_FORMULA?legacySplit(price,ratios,mvp):splitShares(price,ratios);
 // Equal-split summary kept for callers that show "1인" amounts.
 export function distribution(price: number,memberCount: number) {
   const n=Math.max(1,memberCount),split=splitShares(price,equalRatios(n));

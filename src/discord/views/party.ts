@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonStyle, StringSelectMenuBuilder, UserSelectMenuBuilder, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { BOSSES, bossById } from '../../core/catalog.ts';
-import { formatMeso, partyRevenue, splitShares } from '../../core/money.ts';
+import { formatMeso, partyRevenue, splitFor, LEGACY_FORMULA } from '../../core/money.ts';
 import { bossOptionGroups, MAX_PARTY_BOSSES, MAX_PARTY_MEMBERS } from '../../core/party-input.ts';
 import type { Distribution } from '../../store/distributions.ts';
 import type { Boss, Ctx, Party, Prices, WorkspaceState } from '../../core/types.ts';
@@ -38,7 +38,7 @@ export function partyDetail(state: WorkspaceState,p: Party,ctx: Ctx,warnings: st
     } else emb.addFields({name:'등록 보스',value:ansiBlock(p.bosses.map((b,i)=>`${String(i+1).padStart(2)}. ${bossBadge(b.difficulty,bossById(b.bossId)?.name??b.bossId)}`))});
   } else emb.addFields({name:'등록 보스 및 예상 수익',value:'보스가 아직 등록되지 않았어요.'});
   if(distributions) {
-    const recent=distributions.slice(0,3).map(d=>{const r=splitShares(d.price,d.ratios),even=d.ratios.every(x=>x===d.ratios[0]);return `• ${safe(d.item)} · ${formatMeso(d.price)} · 분배자 <@${d.sellerId}> · ${even?`1인 **${formatMeso(r.shares[r.ratios.length>1?1:0])}**`:`비율 ${d.ratios.join(':')}`}`;});
+    const recent=distributions.slice(0,3).map(d=>{const r=splitFor(d.formula,d.price,d.ratios,d.mvp),even=d.ratios.every(x=>x===d.ratios[0]),member=r.formula===LEGACY_FORMULA||r.ratios.length===1?0:1;return `• ${safe(d.item)} · ${formatMeso(d.price)} · 분배자 <@${d.sellerId}> · ${even?`1인 **${formatMeso(r.shares[member])}**`:`비율 ${d.ratios.join(':')}`}${r.formula===LEGACY_FORMULA&&d.mvp?' (MVP)':''}`;});
     if(distributions.length>3) recent.push(`외 ${distributions.length-3}건 · 분배 기록에서 모두 볼 수 있어요.`);
     emb.addFields({name:'추가 분배수익',value:recent.join('\n').slice(0,1024)||'없음'});
   }
