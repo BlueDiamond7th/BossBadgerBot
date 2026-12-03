@@ -13,7 +13,7 @@ import { boardCommand, boardButtons, boardActions } from './handlers/board.ts';
 import { characterCommand, characterModals, characterButtons, characterActions } from './handlers/character.ts';
 import { specButtons, specActions } from './handlers/spec.ts';
 import { partyCommand, partyModals, partyButtons, partyActions } from './handlers/party.ts';
-import { historyCommand, historyButtons, historyActions } from './handlers/history.ts';
+import { historyCommand, historyButtons, historyModals, historyActions } from './handlers/history.ts';
 import { priceCommand } from './handlers/price.ts';
 import { distributionCommand, distributionModals, distributionButtons, distributionActions } from './handlers/distribution.ts';
 
@@ -21,7 +21,7 @@ export type { HandlerDeps } from './kit.ts';
 type Route=(k: Kit,i: any,ctx: Ctx,rid: string)=>Promise<Outcome>;
 // Slash commands by name, modal forms by the kind in "mp:modal:<kind>:…", buttons/menus by the action in "mp:<action>:…".
 const COMMANDS: Record<string,Route>={'보스방':boardCommand,'캐릭터':characterCommand,'파티':partyCommand,'보스기록':historyCommand,'결정석':priceCommand,'분배':distributionCommand};
-const MODALS: Record<string,Route>={register:characterModals,apikey:characterModals,create:partyModals,calc:distributionModals,distadd:distributionModals,dist:distributionModals,distedit:distributionModals};
+const MODALS: Record<string,Route>={register:characterModals,apikey:characterModals,create:partyModals,calc:distributionModals,distadd:distributionModals,dist:distributionModals,distedit:distributionModals,bhsizes:historyModals};
 export const BUTTONS=new Map<string,Route>();
 for(const [actions,route] of [[boardActions,boardButtons],[characterActions,characterButtons],[specActions,specButtons],[partyActions,partyButtons],[historyActions,historyButtons],[distributionActions,distributionButtons]] as const) {
   // Two handlers claiming one action would make a button silently go to the wrong feature.
@@ -84,6 +84,12 @@ export function createHandler(deps: HandlerDeps): (interaction: any)=>Promise<un
         const pid=i.customId.split(':')[2],seller=i.values[0];
         need(distributions,'분배').requireSeller(quickContext(i),pid,seller);
         return await i.showModal(view.distModal(`mp:modal:dist:${pid}:${seller}`));
+      }
+      // 인원 편집 opens a form prefilled from the saved week (stored data only; submit rechecks).
+      if(i.isButton()&&i.customId.startsWith('mp:bhedit:')) {
+        const [,,id,week]=i.customId.split(':'),w=need(kit.records,'보스 기록').week(quickContext(i),id,week);
+        requireRule(w.character.ownerId===i.user.id,'캐릭터를 등록한 본인만 보스 기록을 편집할 수 있어요.','FORBIDDEN');
+        return await i.showModal(view.partySizeModal(w));
       }
       if(i.isButton()&&i.customId.startsWith('mp:distedit:')) {
         const record=need(distributions,'분배').get(quickContext(i),i.customId.split(':')[2]);

@@ -7,6 +7,7 @@ import type { Boss, Ctx, Party, Prices, WorkspaceState } from '../../core/types.
 import { ansiBlock, base, bossBadge, button, home, pager, paginate, present, row, safe, strong, truncate } from './common.ts';
 import type { Stats, View } from './common.ts';
 import { power, scouterUrl, statOf } from './roster.ts';
+import { PRICE_SITE } from './distribution.ts';
 
 export function partyList(state: WorkspaceState,page=0,archived=false): View {
   const view=paginate(state.parties.filter(p=>p.archived===archived),page);
@@ -37,11 +38,12 @@ export function partyDetail(state: WorkspaceState,p: Party,ctx: Ctx,warnings: st
     } else emb.addFields({name:'등록 보스',value:ansiBlock(p.bosses.map((b,i)=>`${String(i+1).padStart(2)}. ${bossBadge(b.difficulty,bossById(b.bossId)?.name??b.bossId)}`))});
   } else emb.addFields({name:'등록 보스 및 예상 수익',value:'보스가 아직 등록되지 않았어요.'});
   if(distributions) {
-    const recent=distributions.slice(0,3).map(d=>{const r=splitShares(d.price,d.ratios,d.mvp),even=d.ratios.every(x=>x===d.ratios[0]);return `• ${safe(d.item)} · ${formatMeso(d.price)} · 분배자 <@${d.sellerId}> · ${even?`1인 **${formatMeso(r.shares[0])}**`:`비율 ${d.ratios.join(':')}`}${d.mvp?' (MVP)':''}`;});
+    const recent=distributions.slice(0,3).map(d=>{const r=splitShares(d.price,d.ratios),even=d.ratios.every(x=>x===d.ratios[0]);return `• ${safe(d.item)} · ${formatMeso(d.price)} · 분배자 <@${d.sellerId}> · ${even?`1인 **${formatMeso(r.shares[r.ratios.length>1?1:0])}**`:`비율 ${d.ratios.join(':')}`}`;});
     if(distributions.length>3) recent.push(`외 ${distributions.length-3}건 · 분배 기록에서 모두 볼 수 있어요.`);
     emb.addFields({name:'추가 분배수익',value:recent.join('\n').slice(0,1024)||'없음'});
   }
   if(warnings.length) emb.addFields({name:'편성 확인',value:warnings.slice(0,3).map(safe).join('\n').slice(0,1000)});
+  emb.addFields({name:'경매장 시세',value:PRICE_SITE});
   const components: ActionRowBuilder<any>[]=[];const token=`${p.id}:0:${p.version}`;
   if(canEdit&&!p.archived) components.push(row(button(`mp:addmember:${token}`,'캐릭터 추가',ButtonStyle.Primary),button(`mp:delmember:${token}`,'캐릭터 제외'),button(`mp:addboss:${token}`,'보스 추가',ButtonStyle.Primary),button(`mp:delboss:${token}`,'보스 제외')));
   const secondary=[button(`mp:copy:${p.id}`,'구성 복사')];

@@ -50,7 +50,8 @@ export const commands=[
     .addSubcommand(s=>partyOption(s.setName('보관').setDescription('파티를 보관함으로 옮겨요. 복원할 수 있어요.')))
     .addSubcommand(s=>partyOption(s.setName('복원').setDescription('보관한 파티를 다시 활성화해요'))),
   root('보스기록','주간 보스 클리어 기록을 불러와 저장하고 인원을 편집해요')
-    .addSubcommand(s=>charOption(s.setName('히스토리').setDescription('저장한 주차별 보스 기록을 보고, 이번 주·지난주 기록을 불러와 저장해요'))),
+    .addSubcommand(s=>s.setName('히스토리').setDescription('저장한 주차별 보스 기록을 봐요. 캐릭터를 비우면 내 가장 강한 캐릭터를 보여줘요')
+      .addStringOption(o=>o.setName('캐릭터').setDescription('비우면 내 캐릭터 중 전투력이 가장 높은 캐릭터').setAutocomplete(true))),
   root('결정석','보스 결정석 가격표를 보고 수정해요')
     .addSubcommand(s=>s.setName('가격표').setDescription('현재 서버의 결정석 가격표를 봐요'))
     .addSubcommand(s=>bossOption(s.setName('가격수정').setDescription('보스 결정석 가격을 수정해요'))

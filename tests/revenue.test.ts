@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Repository } from '../src/store/repository.ts';
 import { PartyService } from '../src/store/party-service.ts';
-import { parseMeso, formatMeso, distribution, partyRevenue } from '../src/core/money.ts';
+import { parseMeso, formatMeso, distribution, partyRevenue, splitShares } from '../src/core/money.ts';
 import { PriceBook } from '../src/store/prices.ts';
 import { DistributionBook } from '../src/store/distributions.ts';
 import { DEFAULT_CRYSTAL_PRICES, BOSSES, bossById, partyLimit } from '../src/core/catalog.ts';
@@ -37,11 +37,27 @@ test('initial crystal price table matches the specification',()=>{
   // Every priced key refers to a real boss difficulty.
   for(const key of Object.keys(DEFAULT_CRYSTAL_PRICES)) {const [id,d]=key.split(':');assert.ok(BOSSES.find(b=>b.id===id)?.difficulties.includes(d),key);}
 });
-test('distribution follows the 0.95 / 0.97 formulas with floor rounding',()=>{
+test('distribution gives everyone the same amount: price × 0.9025 ÷ (n − 0.05)',()=>{
   const r=distribution(1_000_000_000,3);
-  assert.equal(r.net,950_000_000);assert.equal(r.mvpNet,970_000_000);
-  assert.equal(r.share,300_833_333);assert.equal(r.mvpShare,313_633_333);
+  assert.equal(r.net,950_000_000);
+  // 10억 × 0.9025 ÷ 2.95 = 305,932,203; members are sent ÷0.95 so the 5% fee leaves exactly their share.
+  assert.equal(r.share,305_932_203);assert.equal(r.send,322_033_898);assert.equal(Math.floor(r.send*0.95),305_932_203);
   assert.equal(distribution(100,0).memberCount,1);
+});
+test('the split never pays out more than the distributor received, and rounding stays within n meso',()=>{
+  for(const price of [1,999,1_000_000_000,1_234_567_891,25_0000_0000,1_000_000_000_000]) for(let n=1;n<=6;n++) {
+    const s=splitShares(price,Array(n).fill(1));
+    assert.equal(s.shares[0]+s.sends.reduce((a,b)=>a+b,0),s.net);
+    const received=[s.shares[0],...s.sends.slice(1).map(x=>Math.floor(x*0.95))];
+    // Each send is rounded up by at most 1 meso, and that remainder stays with the distributor.
+    assert.ok(Math.max(...received)-Math.min(...received)<=n,`${price}/${n}: ${received}`);
+  }
+  // The document's example: 10억, 4 people → 2억 2,848만 each, 2억 4,050만 sent to each member.
+  const four=splitShares(1_000_000_000,[1,1,1,1]);
+  assert.equal(four.shares[1],228_481_012);assert.equal(four.sends[1],240_506_329);
+  // Ratios: 2:1:1 gives the distributor twice a member's share.
+  const weighted=splitShares(2_500_000_000,[2,1,1]);
+  assert.ok(Math.abs(weighted.shares[0]-2*weighted.shares[1])<=2);
 });
 test('party crystal revenue divides by party size capped by each boss and difficulty limit',()=>{
   const party={characterIds:['a','b','c','d'],bosses:[{bossId:'adversary',difficulty:'하드'},{bossId:'kalos',difficulty:'카오스'},{bossId:'lotus',difficulty:'익스트림'},{bossId:'blackmage',difficulty:'하드'},{bossId:'lotus',difficulty:'노말'}]};
