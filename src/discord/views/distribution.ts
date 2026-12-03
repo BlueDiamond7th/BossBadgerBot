@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonStyle, StringSelectMenuBuilder, UserSelectMenuBuilder, LabelBuilder, ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
-import { formatMeso, splitShares, equalRatios, MAX_SPLIT } from '../../core/money.ts';
-import type { Split } from '../../core/money.ts';
+import { formatMeso, splitShares, splitFor, equalRatios, MAX_SPLIT, CURRENT_FORMULA, LEGACY_FORMULA } from '../../core/money.ts';
+import type { Formula, Split } from '../../core/money.ts';
 import type { Distribution } from '../../store/distributions.ts';
 import type { Party } from '../../core/types.ts';
 import { base, button, home, pager, paginate, row, safe, truncate } from './common.ts';
@@ -10,11 +10,21 @@ import type { View } from './common.ts';
 const LETTERS='ABCDEF';
 export const PRICE_SITE='[메이플 증권](https://mitemprice.kr) (스카니아 기준)';
 // "B · 비율 1 : 2억 2,848만 1,012 메소 (보낼 금액 2억 4,050만 6,329)"; the distributor keeps the rest.
-const splitLines=(labels: string[],split: Split)=>labels.map((label,i)=>`**${label}**${i===split.distributor?' (분배자)':''} · 비율 ${split.ratios[i]} : **${formatMeso(split.shares[i])}**${i===split.distributor?'':` (보낼 금액 ${formatMeso(split.sends[i])})`}`);
+// Old-formula records have no send amounts.
+const splitLines=(labels: string[],split: Split)=>labels.map((label,i)=>`**${label}**${i===split.distributor?' (분배자)':''} · 비율 ${split.ratios[i]} : **${formatMeso(split.shares[i])}**${split.sends[i]?` (보낼 금액 ${formatMeso(split.sends[i])})`:''}`);
 const even=(split: Split)=>split.ratios.every(r=>r===split.ratios[0]);
-const formulaField=(split: Split)=>({name:'계산식',value:even(split)
-  ?`모두 같은 금액 = 거래금 × 0.9025 ÷ (${split.ratios.length} − 0.05)\n보낼 금액 = 받을 금액 ÷ 0.95 (받는 사람이 경매장 수수료 5%를 내요)`
-  :`각자 받을 금액 = 거래금 × 0.9025 × 비율 ÷ (${split.total} − 0.05 × 분배자 비율 ${split.ratios[split.distributor]})\n보낼 금액 = 받을 금액 ÷ 0.95 (받는 사람이 경매장 수수료 5%를 내요)`});
+const legacy=(split: Split)=>split.formula===LEGACY_FORMULA;
+const feeText=(split: Split)=>split.fee===0.97?'× 0.97 · MVP 할인':'× 0.95';
+const formulaField=(split: Split)=>legacy(split)
+  // Records made before the formula change keep the calculation they were made with.
+  ?{name:'계산식 (이전 공식)',value:`실수령액 = 거래금 ${feeText(split)}\n각자 받는 금액 = 실수령액 × 비율 ÷ ${split.total} × ${split.fee} (분배자 포함)\n공식이 바뀌기 전에 만든 기록이라 그때 계산을 유지해요.`}
+  :{name:'계산식',value:even(split)
+    ?`모두 같은 금액 = 거래금 × 0.9025 ÷ (${split.ratios.length} − 0.05)\n보낼 금액 = 받을 금액 ÷ 0.95 (받는 사람이 경매장 수수료 5%를 내요)`
+    :`각자 받을 금액 = 거래금 × 0.9025 × 비율 ÷ (${split.total} − 0.05 × 분배자 비율 ${split.ratios[split.distributor]})\n보낼 금액 = 받을 금액 ÷ 0.95 (받는 사람이 경매장 수수료 5%를 내요)`};
+// "거래금 … → 실수령 …" under the title, worded for each formula.
+const netLine=(split: Split)=>legacy(split)
+  ?`거래금 **${formatMeso(split.price)}** → 실수령액 **${formatMeso(split.net)}** (${feeText(split)})`
+  :`거래금 **${formatMeso(split.price)}** → 분배자 실수령 **${formatMeso(split.net)}** (수수료 5%)`;
 // ---- 분배금 계산 (party-free calculator; state lives in button IDs, nothing is stored) ----
 // The trailing ":0" is the old MVP flag; it is kept so buttons on older messages still parse.
 export function calcModal() {
@@ -31,8 +41,8 @@ export function calcCard(state: CalcState,notice: string|null=null): View {
   return {content:notice,embeds:[emb],components:[row(button(`mp:calcadj:${calcState(state)}`,'분배 비율 조정',ButtonStyle.Primary)),home()],allowedMentions:{parse:[]}};
 }
 // Shared ratio editor: pick a person, pick 1~9, then reset or apply. Draft ratios ride in the button IDs.
-export function ratioEditor({title,labels,ratios,target=null,ids,price}: {title: string; labels: string[]; ratios: number[]; target?: number|null; ids: {pick: string; set: (target: number)=>string; reset: string; apply: string}; price: number},notice: string|null=null): View {
-  const split=splitShares(price,ratios);
+export function ratioEditor({title,labels,ratios,target=null,ids,price,formula=CURRENT_FORMULA,mvp=false}: {title: string; labels: string[]; ratios: number[]; target?: number|null; ids: {pick: string; set: (target: number)=>string; reset: string; apply: string}; price: number; formula?: Formula; mvp?: boolean},notice: string|null=null): View {
+  const split=splitFor(formula,price,ratios,mvp);
   const emb=base().setTitle(title).setDescription(`${labels.map((label,i)=>`${i===target?'▶ ':''}**${label}**${i===0?' (분배자)':''} · 비율 ${ratios[i]} : ${formatMeso(split.shares[i])}`).join('\n')}`)
     .setFooter({text:'대상을 고르고 비율(1~9)을 정한 뒤 비율 반영을 눌러 주세요.'});
   const components=[row(new StringSelectMenuBuilder().setCustomId(ids.pick).setPlaceholder('비율을 바꿀 사람').addOptions(labels.map((label,i)=>({label:truncate(label),value:String(i),default:i===target}))))];
@@ -57,7 +67,7 @@ export function distAddModal(partyId: string) {
 const recordLabels=record=>record.members?record.members.map(m=>m.name):[...LETTERS.slice(0,record.memberCount)];
 export function distRatioEditor(record: Distribution,ratios: number[]=record.ratios,target: number|null=null): View {
   const draft=ratios.join(''),ones=equalRatios(record.memberCount).join('');
-  return ratioEditor({title:`분배수익 조정 · ${record.item}`,labels:recordLabels(record),ratios,target,price:record.price,
+  return ratioEditor({title:`분배수익 조정 · ${record.item}`,labels:recordLabels(record),ratios,target,price:record.price,formula:record.formula,mvp:record.mvp,
     ids:{pick:`mp:drpick:${record.id}:${draft}`,set:i=>`mp:drratio:${record.id}:${draft}:${i}`,reset:`mp:dradj:${record.id}:${ones}`,apply:`mp:drapply:${record.id}:${draft}`}});
 }
 export function distModal(customId: string,record: Distribution|null=null) {
@@ -72,8 +82,8 @@ export function distModal(customId: string,record: Distribution|null=null) {
   return modal;
 }
 export function distCard(record: Distribution): View {
-  const split=splitShares(record.price,record.ratios);
-  const emb=base().setTitle(`분배수익 · ${safe(record.partyName)}`).setDescription(`분배자 <@${record.sellerId}>\n거래 품목 : **${safe(record.item)}**\n거래금 **${formatMeso(record.price)}** → 분배자 실수령 **${formatMeso(split.net)}** (수수료 5%)\n\n${splitLines(recordLabels(record).map(safe),split).join('\n')}`)
+  const split=splitFor(record.formula,record.price,record.ratios,record.mvp);
+  const emb=base().setTitle(`분배수익 · ${safe(record.partyName)}`).setDescription(`분배자 <@${record.sellerId}>\n거래 품목 : **${safe(record.item)}**\n${netLine(split)}\n\n${splitLines(recordLabels(record).map(safe),split).join('\n')}`)
     .addFields(formulaField(split))
     .setFooter({text:`${record.memberCount}명 분배${record.edits?` · 수정 ${record.edits}회`:''} · 수정·비율 조정은 분배자만`});
   return {embeds:[emb],components:[row(button(`mp:distedit:${record.id}`,'수정'),button(`mp:dradj:${record.id}:${record.ratios.join('')}`,'분배수익 조정',ButtonStyle.Primary))],allowedMentions:{parse:[]}};
@@ -82,6 +92,6 @@ export function distList(p: Party,records: Distribution[],page=0): View {
   const view=paginate(records,page,10),components: ActionRowBuilder<any>[]=[];
   if(view.items.length) components.push(row(new StringSelectMenuBuilder().setCustomId('mp:distopen').setPlaceholder('분배 기록 열기').addOptions(view.items.map(r=>({label:truncate(`${r.item} · ${formatMeso(r.price)}`),value:r.id,description:truncate(new Date(r.createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}))})))));
   components.push(pager(`mp:distlist:${p.id}`,view.page,view.pages),row(button(`mp:dist:${p.id}`,'새 분배',ButtonStyle.Primary),button(`mp:detail:${p.id}`,'파티로 돌아가기')),home());
-  return {embeds:[base().setTitle(`${safe(p.name)} · 분배 기록`).setDescription(view.items.map(r=>`**${safe(r.item)}** · ${formatMeso(r.price)} · 판매자 <@${r.sellerId}>`).join('\n')||'분배 기록이 없어요.').setFooter({text:`${view.page+1}/${view.pages} 페이지 · 총 ${view.total}건`})],components,allowedMentions:{parse:[]}};
+  return {embeds:[base().setTitle(`${safe(p.name)} · 분배 기록`).setDescription(view.items.map(r=>`**${safe(r.item)}** · ${formatMeso(r.price)} · 판매자 <@${r.sellerId}>${r.formula===LEGACY_FORMULA&&r.mvp?' · MVP':''}`).join('\n')||'분배 기록이 없어요.').setFooter({text:`${view.page+1}/${view.pages} 페이지 · 총 ${view.total}건`})],components,allowedMentions:{parse:[]}};
 }
 export const backToParty=(id: string)=>row(button(`mp:detail:${id}`,'파티로 돌아가기'));

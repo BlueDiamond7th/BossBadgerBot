@@ -3,7 +3,8 @@ import type { Repository } from './repository.ts';
 import type { PartyService } from './party-service.ts';
 import type { Clock, Ctx, Party, Row } from '../core/types.ts';
 import type { DatabaseSync } from 'node:sqlite';
-import { parseMeso, MAX_MESO, MAX_MEMBERS, MAX_SPLIT, equalRatios, validRatios } from '../core/money.ts';
+import { parseMeso, MAX_MESO, MAX_MEMBERS, MAX_SPLIT, equalRatios, validRatios, LEGACY_FORMULA, CURRENT_FORMULA } from '../core/money.ts';
+import type { Formula } from '../core/money.ts';
 
 function parseMembers(value: unknown): number {
   const n=typeof value==='number'?value:Number(String(value??'').trim().replace(/명$/,''));
@@ -20,6 +21,8 @@ const text=(value: unknown,label: string,max: number): string=>{
 export interface DistributionMember { characterId: string; name: string; ownerId: string }
 export interface Distribution {
   id: string; partyId: string; partyName: string; sellerId: string; item: string; price: number; mvp: boolean;
+  /** Which split formula this record is shown with; records made before the change keep the old one. */
+  formula: Formula;
   memberCount: number; memberIds: string[]; ratios: number[]; members: DistributionMember[]|null; messageId: string|null;
   createdBy: string; createdAt: number; updatedAt: number; edits: number;
 }
@@ -41,6 +44,8 @@ export class DistributionBook {
       edited_at INTEGER NOT NULL, before_json TEXT NOT NULL, after_json TEXT NOT NULL);`);
     const columns=new Set((this.db.prepare('PRAGMA table_info(distributions)').all() as Row[]).map(c=>c.name));
     for(const [name,type] of [['ratios_json','TEXT'],['members_json','TEXT'],['message_id','TEXT']]) if(!columns.has(name)) this.db.exec(`ALTER TABLE distributions ADD COLUMN ${name} ${type}`);
+    // Records saved before the formula column existed were calculated with the old formula; pin them to it.
+    if(!columns.has('formula')) {this.db.exec('ALTER TABLE distributions ADD COLUMN formula INTEGER');this.db.prepare('UPDATE distributions SET formula=? WHERE formula IS NULL').run(LEGACY_FORMULA);}
   }
   // Seller must own an active character in the party; Discord membership is checked by the caller.
   partyMembers(ctx: Ctx,partyId: string): {party: Party; owners: Set<string>} {
@@ -64,15 +69,15 @@ export class DistributionBook {
     members.sort((a,b)=>Number(b.ownerId===sellerId)-Number(a.ownerId===sellerId));
     const n=Math.max(1,Math.min(MAX_SPLIT,members.length||party.characterIds.length));
     // The request id doubles as the record id, so Discord retries do not create duplicates.
-    this.db.prepare(`INSERT OR IGNORE INTO distributions(id,guild_id,thread_id,party_id,seller_id,item,price,mvp,member_count,member_ids,created_by,created_at,updated_at,ratios_json,members_json)
-      VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,?,?)`).run(rid,ctx.guildId,ctx.threadId,party.id,sellerId,record.item,record.price,n,JSON.stringify([...owners]),ctx.userId,now,now,JSON.stringify(equalRatios(n)),JSON.stringify(members.slice(0,n)));
+    this.db.prepare(`INSERT OR IGNORE INTO distributions(id,guild_id,thread_id,party_id,seller_id,item,price,mvp,member_count,member_ids,created_by,created_at,updated_at,ratios_json,members_json,formula)
+      VALUES(?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?)`).run(rid,ctx.guildId,ctx.threadId,party.id,sellerId,record.item,record.price,n,JSON.stringify([...owners]),ctx.userId,now,now,JSON.stringify(equalRatios(n)),JSON.stringify(members.slice(0,n)),CURRENT_FORMULA);
     return this.get(ctx,rid);
   }
   get(ctx: Ctx,id: string): Distribution {
     const row=this.db.prepare('SELECT * FROM distributions WHERE id=? AND guild_id=? AND thread_id=?').get(id,ctx.guildId,ctx.threadId) as Row|undefined;
     requireRule(row,'분배 기록을 찾을 수 없어요.','NOT_FOUND');
     const party=this.service.snapshot(ctx).parties.find(p=>p.id===row.party_id);
-    return {id:row.id,partyId:row.party_id,partyName:party?.name??'삭제된 파티',sellerId:row.seller_id,item:row.item,price:row.price,mvp:Boolean(row.mvp),memberCount:row.member_count,memberIds:JSON.parse(row.member_ids),ratios:validRatios(JSON.parse(row.ratios_json??'null'),row.member_count)?JSON.parse(row.ratios_json):equalRatios(row.member_count),members:(m=>Array.isArray(m)&&m.length===row.member_count?m:null)(JSON.parse(row.members_json??'null')),messageId:row.message_id??null,createdBy:row.created_by,createdAt:row.created_at,updatedAt:row.updated_at,edits:(this.db.prepare('SELECT COUNT(*) AS n FROM distribution_edits WHERE distribution_id=?').get(row.id) as Row).n};
+    return {id:row.id,partyId:row.party_id,partyName:party?.name??'삭제된 파티',sellerId:row.seller_id,item:row.item,price:row.price,mvp:Boolean(row.mvp),formula:row.formula===CURRENT_FORMULA?CURRENT_FORMULA:LEGACY_FORMULA,memberCount:row.member_count,memberIds:JSON.parse(row.member_ids),ratios:validRatios(JSON.parse(row.ratios_json??'null'),row.member_count)?JSON.parse(row.ratios_json):equalRatios(row.member_count),members:(m=>Array.isArray(m)&&m.length===row.member_count?m:null)(JSON.parse(row.members_json??'null')),messageId:row.message_id??null,createdBy:row.created_by,createdAt:row.created_at,updatedAt:row.updated_at,edits:(this.db.prepare('SELECT COUNT(*) AS n FROM distribution_edits WHERE distribution_id=?').get(row.id) as Row).n};
   }
   list(ctx: Ctx,partyId: string): Distribution[] {
     return (this.db.prepare('SELECT id FROM distributions WHERE guild_id=? AND thread_id=? AND party_id=? ORDER BY created_at DESC,rowid DESC LIMIT 100').all(ctx.guildId,ctx.threadId,partyId) as Row[]).map(r=>this.get(ctx,r.id));

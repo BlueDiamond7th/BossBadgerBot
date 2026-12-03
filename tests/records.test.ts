@@ -478,3 +478,19 @@ test('home board: actions on top (API 키 연결 · 파티 만들기 · 새로�
   const fields=detail.outputs[0].embeds[0].toJSON().fields;
   assert.equal(fields.at(-1).name,'경매장 시세');assert.match(fields.at(-1).value,/\(https:\/\/mitemprice\.kr\) \(스카니아 기준\)/);
 });
+test('an old distribution card keeps the old wording and amounts; new cards show what to send',async t=>{
+  const {handler,party,distributions,repository}=await handlerFor(t);
+  distributions.create(ctx(),{partyId:party.id,sellerId:'u2',item:'미트라의 분노',price:'10억'},'old');
+  repository.db.prepare("UPDATE distributions SET formula=1,mvp=1 WHERE id='old'").run();
+  const open=fake('select',{customId:'mp:distopen',values:['old']});await handler(open);
+  const card=open.outputs[0].embeds[0].toJSON();
+  assert.match(card.description,/실수령액 \*\*9억 7,000만 메소\*\* \(× 0\.97 · MVP 할인\)/);
+  assert.ok(card.description.includes('비율 1 : **4억 7,045만 메소**'));assert.ok(!card.description.includes('보낼 금액'));
+  assert.equal(card.fields[0].name,'계산식 (이전 공식)');
+  const detail=fake('button',{customId:`mp:detail:${party.id}`});await handler(detail);
+  assert.equal(detail.outputs[0].embeds[0].toJSON().fields.find(f=>f.name==='추가 분배수익').value,'• 미트라의 분노 · 10억 메소 · 분배자 <@u2> · 1인 **4억 7,045만 메소** (MVP)');
+  distributions.create(ctx(),{partyId:party.id,sellerId:'u2',item:'새 아이템',price:'10억'},'new');
+  const fresh=fake('select',{customId:'mp:distopen',values:['new']});await handler(fresh);
+  const newCard=fresh.outputs[0].embeds[0].toJSON();
+  assert.ok(newCard.description.includes('보낼 금액'));assert.equal(newCard.fields[0].name,'계산식');
+});

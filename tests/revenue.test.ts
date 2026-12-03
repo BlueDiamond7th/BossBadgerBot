@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Repository } from '../src/store/repository.ts';
 import { PartyService } from '../src/store/party-service.ts';
-import { parseMeso, formatMeso, distribution, partyRevenue, splitShares } from '../src/core/money.ts';
+import { parseMeso, formatMeso, distribution, partyRevenue, splitShares, splitFor } from '../src/core/money.ts';
 import { PriceBook } from '../src/store/prices.ts';
 import { DistributionBook } from '../src/store/distributions.ts';
 import { DEFAULT_CRYSTAL_PRICES, BOSSES, bossById, partyLimit } from '../src/core/catalog.ts';
@@ -97,4 +97,27 @@ test('only a party member can be the seller and only the seller can edit, with e
   assert.equal(log[1].editor_id,'u2');
   assert.equal(book.list(ctx(),party.id).length,1);
   assert.throws(()=>book.get({...ctx(),threadId:'other'},'d1'),{code:'NOT_FOUND'});
+});
+test('records saved before the formula change keep the old formula; new records use the new one',t=>{
+  const {repo,service,party}=fixture(t);
+  // A database from before the change: no formula column, one MVP record and one normal record.
+  repo.db.exec(`CREATE TABLE distributions (id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, thread_id TEXT NOT NULL, party_id TEXT NOT NULL,
+    seller_id TEXT NOT NULL, item TEXT NOT NULL, price INTEGER NOT NULL, mvp INTEGER NOT NULL DEFAULT 0, member_count INTEGER NOT NULL,
+    member_ids TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    ratios_json TEXT, members_json TEXT, message_id TEXT)`);
+  const insert=repo.db.prepare("INSERT INTO distributions VALUES(?,?,?,?,?,?,?,?,2,'[\"u1\",\"u2\"]','u1',1,1,'[1,1]',NULL,NULL)");
+  insert.run('old','g','t',party.id,'u1','미트라',1_000_000_000,0);insert.run('old-mvp','g','t',party.id,'u1','루컨마',1_000_000_000,1);
+  const book=new DistributionBook({repository:repo,service});
+  // Old formula: 10억 × 0.95 ÷ 2 × 0.95 = 4억 5,125만 (MVP: 10억 × 0.97 ÷ 2 × 0.97 = 4억 7,045만).
+  const old=book.get(ctx(),'old'),oldMvp=book.get(ctx(),'old-mvp');
+  assert.equal(old.formula,1);assert.deepEqual(splitFor(old.formula,old.price,old.ratios,old.mvp).shares,[451_250_000,451_250_000]);
+  assert.deepEqual(splitFor(oldMvp.formula,oldMvp.price,oldMvp.ratios,oldMvp.mvp).shares,[470_450_000,470_450_000]);
+  // Editing an old record (ratios, price) keeps it on the old formula.
+  const edited=book.update(ctx(),'old',{ratios:[3,1]});assert.equal(edited.formula,1);
+  // New records use the new formula.
+  const fresh=book.create(ctx(),{partyId:party.id,sellerId:'u1',item:'새 아이템',price:'10억'},'new');
+  assert.equal(fresh.formula,2);assert.equal(splitFor(fresh.formula,fresh.price,fresh.ratios).shares[1],splitShares(1_000_000_000,fresh.ratios).shares[1]);
+  // Opening the book again does not touch the pinned or new records.
+  const again=new DistributionBook({repository:repo,service});
+  assert.deepEqual([again.get(ctx(),'old').formula,again.get(ctx(),'new').formula],[1,2]);
 });
